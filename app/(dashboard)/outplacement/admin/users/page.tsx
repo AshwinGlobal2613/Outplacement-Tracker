@@ -699,7 +699,7 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1">
-                          {/* View Profile — internal staff only */}
+                          {/* View Profile — always visible for internal staff */}
                           {!isPortalUser && (
                             <Link
                               href={`/outplacement/admin/users/${user.id}`}
@@ -710,6 +710,7 @@ export default function AdminUsersPage() {
                             </Link>
                           )}
                           {/* Edit */}
+                          {!isCurrentUser && (
                           <button
                             onClick={() => {
                               setEditUser(user);
@@ -720,6 +721,7 @@ export default function AdminUsersPage() {
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
+                          )}
                           {/* Toggle admin/team_member — only for internal staff, not self */}
                           {!isCurrentUser && !isPortalUser && (
                             <button
