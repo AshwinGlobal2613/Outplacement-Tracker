@@ -1,5 +1,16 @@
 export type UserRole = "admin" | "team_member" | "client" | "candidate";
 
+export interface UserProfileData {
+  bio?: string;
+  timezone?: string;
+  linkedinUrl?: string;
+  yearsExperience?: number;
+  specialisations?: string[];
+  industries?: string[];
+  qualifications?: string[];
+  languages?: string[];
+}
+
 export interface User {
   id: string;
   name: string;
@@ -14,6 +25,7 @@ export interface User {
   mustChangePassword?: boolean;
   createdAt: string;
   lastLoginAt?: string;
+  profile?: UserProfileData;
 }
 
 export interface PasswordResetToken {

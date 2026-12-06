@@ -29,6 +29,7 @@ function toUser(r: Record<string, unknown>): User {
     mustChangePassword: (r.must_change_password as boolean) ?? false,
     createdAt: r.created_at as string,
     lastLoginAt: (r.last_login_at as string) ?? undefined,
+    profile: (r.profile as User["profile"]) ?? {},
   };
 }
 
@@ -222,6 +223,7 @@ export async function updateUser(id: string, updates: Partial<User>): Promise<Us
   if (updates.disabled !== undefined) dbUpdates.disabled = updates.disabled;
   if (updates.mustChangePassword !== undefined) dbUpdates.must_change_password = updates.mustChangePassword;
   if (updates.lastLoginAt !== undefined) dbUpdates.last_login_at = updates.lastLoginAt;
+  if (updates.profile !== undefined) dbUpdates.profile = updates.profile;
 
   const { data, error } = await supabase
     .from("users")
