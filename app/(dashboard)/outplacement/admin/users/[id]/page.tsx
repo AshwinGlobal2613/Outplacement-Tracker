@@ -152,6 +152,97 @@ function InfoRow({ label, value, empty }: { label: string; value?: string | numb
   );
 }
 
+/* ─── Timezone data ──────────────────────────────────────────── */
+const TIMEZONES = [
+  { label: "Abu Dhabi, Muscat (GMT+4)", value: "Asia/Muscat (GMT+4)" },
+  { label: "Amsterdam, Berlin, Rome (GMT+1)", value: "Europe/Amsterdam (GMT+1)" },
+  { label: "Athens, Helsinki, Kyiv (GMT+2)", value: "Europe/Athens (GMT+2)" },
+  { label: "Auckland, Wellington (GMT+12)", value: "Pacific/Auckland (GMT+12)" },
+  { label: "Baghdad (GMT+3)", value: "Asia/Baghdad (GMT+3)" },
+  { label: "Bangkok, Jakarta (GMT+7)", value: "Asia/Bangkok (GMT+7)" },
+  { label: "Beijing, Shanghai (GMT+8)", value: "Asia/Shanghai (GMT+8)" },
+  { label: "Beirut (GMT+2)", value: "Asia/Beirut (GMT+2)" },
+  { label: "Brussels, Copenhagen, Madrid (GMT+1)", value: "Europe/Brussels (GMT+1)" },
+  { label: "Buenos Aires (GMT-3)", value: "America/Argentina/Buenos_Aires (GMT-3)" },
+  { label: "Cairo (GMT+2)", value: "Africa/Cairo (GMT+2)" },
+  { label: "Cape Town, Johannesburg (GMT+2)", value: "Africa/Johannesburg (GMT+2)" },
+  { label: "Chicago (GMT-6)", value: "America/Chicago (GMT-6)" },
+  { label: "Colombo (GMT+5:30)", value: "Asia/Colombo (GMT+5:30)" },
+  { label: "Denver (GMT-7)", value: "America/Denver (GMT-7)" },
+  { label: "Dhaka (GMT+6)", value: "Asia/Dhaka (GMT+6)" },
+  { label: "Dubai (GMT+4)", value: "Asia/Dubai (GMT+4)" },
+  { label: "Dublin, Lisbon, London (GMT+0)", value: "Europe/London (GMT+0)" },
+  { label: "Hong Kong (GMT+8)", value: "Asia/Hong_Kong (GMT+8)" },
+  { label: "Istanbul (GMT+3)", value: "Europe/Istanbul (GMT+3)" },
+  { label: "Karachi (GMT+5)", value: "Asia/Karachi (GMT+5)" },
+  { label: "Kolkata, Mumbai, New Delhi (GMT+5:30)", value: "Asia/Kolkata (GMT+5:30)" },
+  { label: "Kuala Lumpur, Singapore (GMT+8)", value: "Asia/Singapore (GMT+8)" },
+  { label: "Kuwait, Riyadh (GMT+3)", value: "Asia/Riyadh (GMT+3)" },
+  { label: "Lagos, Nairobi (GMT+1)", value: "Africa/Lagos (GMT+1)" },
+  { label: "Lima, Bogotá (GMT-5)", value: "America/Lima (GMT-5)" },
+  { label: "London (BST, GMT+1)", value: "Europe/London BST (GMT+1)" },
+  { label: "Los Angeles, Seattle (GMT-8)", value: "America/Los_Angeles (GMT-8)" },
+  { label: "Mexico City (GMT-6)", value: "America/Mexico_City (GMT-6)" },
+  { label: "Miami, New York (GMT-5)", value: "America/New_York (GMT-5)" },
+  { label: "Moscow (GMT+3)", value: "Europe/Moscow (GMT+3)" },
+  { label: "Nairobi (GMT+3)", value: "Africa/Nairobi (GMT+3)" },
+  { label: "Oslo, Paris, Zurich (GMT+1)", value: "Europe/Paris (GMT+1)" },
+  { label: "Santiago (GMT-3)", value: "America/Santiago (GMT-3)" },
+  { label: "São Paulo (GMT-3)", value: "America/Sao_Paulo (GMT-3)" },
+  { label: "Seoul, Tokyo (GMT+9)", value: "Asia/Tokyo (GMT+9)" },
+  { label: "Sydney, Melbourne (GMT+11)", value: "Australia/Sydney (GMT+11)" },
+  { label: "Taipei (GMT+8)", value: "Asia/Taipei (GMT+8)" },
+  { label: "Tehran (GMT+3:30)", value: "Asia/Tehran (GMT+3:30)" },
+  { label: "Toronto, Ottawa (GMT-5)", value: "America/Toronto (GMT-5)" },
+  { label: "Vancouver (GMT-8)", value: "America/Vancouver (GMT-8)" },
+  { label: "Warsaw, Prague (GMT+1)", value: "Europe/Warsaw (GMT+1)" },
+];
+
+function TimezoneSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [query, setQuery] = useState(value);
+  const [open, setOpen] = useState(false);
+
+  const filtered = query.trim()
+    ? TIMEZONES.filter((tz) => tz.label.toLowerCase().includes(query.toLowerCase()) || tz.value.toLowerCase().includes(query.toLowerCase()))
+    : TIMEZONES;
+
+  function select(tz: { label: string; value: string }) {
+    onChange(tz.value);
+    setQuery(tz.value);
+    setOpen(false);
+  }
+
+  return (
+    <div className="relative">
+      <input
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); onChange(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        placeholder="Search timezone…"
+        className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+      />
+      {open && filtered.length > 0 && (
+        <div className="absolute z-50 mt-1 w-full max-h-56 overflow-y-auto rounded-lg border border-border bg-card shadow-xl">
+          {filtered.map((tz) => (
+            <button
+              key={tz.value}
+              type="button"
+              onMouseDown={() => select(tz)}
+              className={cn(
+                "w-full px-3 py-2.5 text-left text-sm transition-colors hover:bg-sidebar-accent",
+                value === tz.value ? "bg-primary/10 text-primary font-medium" : "text-foreground"
+              )}
+            >
+              {tz.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ─── Tag Input ──────────────────────────────────────────────── */
 function TagInput({ label, values, onChange, placeholder }: { label: string; values: string[]; onChange: (v: string[]) => void; placeholder?: string }) {
   const [input, setInput] = useState("");
@@ -263,7 +354,7 @@ function EditProfileModal({ user, onClose, onSaved }: { user: UserProfile; onClo
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-foreground">Timezone</label>
-                <input value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="e.g. Asia/Dubai (GMT+4)" className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
+                <TimezoneSelect value={timezone} onChange={setTimezone} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-foreground">LinkedIn URL</label>
