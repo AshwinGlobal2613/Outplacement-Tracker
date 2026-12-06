@@ -56,6 +56,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     if (body.mustChangePassword !== undefined) updates.mustChangePassword = body.mustChangePassword;
   }
   if (body.profile !== undefined) updates.profile = body.profile;
+  if (body.notificationPreferences !== undefined) updates.notificationPreferences = body.notificationPreferences;
 
   if (body.password && body.password.length >= 8) {
     updates.password = await bcrypt.hash(body.password, 10);

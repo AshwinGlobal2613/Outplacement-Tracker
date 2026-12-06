@@ -1,5 +1,12 @@
 export type UserRole = "admin" | "team_member" | "client" | "candidate";
 
+export interface NotificationPreferences {
+  newAssignment: boolean;
+  sessionReminder: boolean;
+  candidateUpdate: boolean;
+  weeklyReport: boolean;
+}
+
 export interface UserProfileData {
   bio?: string;
   timezone?: string;
@@ -26,6 +33,7 @@ export interface User {
   createdAt: string;
   lastLoginAt?: string;
   profile?: UserProfileData;
+  notificationPreferences?: NotificationPreferences;
 }
 
 export interface PasswordResetToken {

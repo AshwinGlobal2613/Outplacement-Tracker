@@ -58,6 +58,13 @@ interface NotifPrefs {
   weeklyReport: boolean;
 }
 
+const DEFAULT_NOTIF_PREFS: NotifPrefs = {
+  newAssignment: true,
+  sessionReminder: true,
+  candidateUpdate: false,
+  weeklyReport: true,
+};
+
 /* ─── Helpers ────────────────────────────────────────────────── */
 function getInitials(name: string) {
   return name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
@@ -308,12 +315,8 @@ export default function TeamMemberProfilePage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
-  const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>({
-    newAssignment: true,
-    sessionReminder: true,
-    candidateUpdate: false,
-    weeklyReport: true,
-  });
+  const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>(DEFAULT_NOTIF_PREFS);
+  const [notifSaving, setNotifSaving] = useState(false);
 
   const upcomingSessions = [
     { id: "1", candidateName: "Alexander Kowald", type: "CV Review", date: "Today", time: "2:00 PM" },
@@ -338,9 +341,31 @@ export default function TeamMemberProfilePage() {
       if (!res.ok) { router.push("/outplacement/admin/users"); return; }
       const data = await res.json();
       setUser(data);
+      if (data.notificationPreferences) {
+        setNotifPrefs({ ...DEFAULT_NOTIF_PREFS, ...data.notificationPreferences });
+      }
     } catch { /* ignore */ } finally {
       setLoading(false);
     }
+  }
+
+  async function saveNotifPrefs(prefs: NotifPrefs) {
+    setNotifSaving(true);
+    try {
+      await fetch(`/api/users/${userId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationPreferences: prefs }),
+      });
+    } finally {
+      setNotifSaving(false);
+    }
+  }
+
+  function handleNotifToggle(key: keyof NotifPrefs, value: boolean) {
+    const updated = { ...notifPrefs, [key]: value };
+    setNotifPrefs(updated);
+    saveNotifPrefs(updated);
   }
 
   if (status === "loading" || loading) {
@@ -541,9 +566,12 @@ export default function TeamMemberProfilePage() {
                     <p className="text-sm font-medium text-foreground">{label}</p>
                     <p className="text-xs text-muted-foreground">{desc}</p>
                   </div>
-                  <Toggle checked={notifPrefs[key]} onChange={(v) => setNotifPrefs((prev) => ({ ...prev, [key]: v }))} />
+                  <Toggle checked={notifPrefs[key]} onChange={(v) => handleNotifToggle(key, v)} />
                 </div>
               ))}
+              {notifSaving && (
+                <p className="text-right text-xs text-muted-foreground">Saving…</p>
+              )}
             </div>
           </SectionCard>
         </div>
