@@ -416,12 +416,13 @@ export default function TeamMemberProfilePage() {
     { id: "3", candidateName: "Safwan Ashraf", type: "Introductory Session", date: "Thu 12 Dec", time: "3:30 PM" },
   ];
 
+  const isAdmin = session?.user?.role === "admin";
+  const isSelf = session?.user?.id === userId;
+
   useEffect(() => {
     if (status === "unauthenticated") { router.push("/login"); return; }
     if (status === "authenticated") {
-      const isAdmin = session?.user?.role === "admin";
-      const isSelf = session?.user?.id === userId;
-      if (!isAdmin && !isSelf) { router.push("/outplacement"); return; }
+      // All authenticated users can view profiles; sensitive sections are hidden for non-self non-admins
       loadUser();
     }
   }, [status, session]);
@@ -620,71 +621,73 @@ export default function TeamMemberProfilePage() {
 
         </div>
 
-        {/* Right */}
-        <div className="space-y-5">
-          {/* Role & Access */}
-          <SectionCard title="Role & Access" icon={ShieldCheck}>
-            <div className="space-y-3 divide-y divide-border/50">
-              <InfoRow label="System Role" value={user.role === "admin" ? "Admin" : "Team Member"} />
-              <div className="pt-3"><InfoRow label="Date Joined" value={joinDate} /></div>
-              <div className="pt-3 flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Account Status</span>
-                <StatusBadge disabled={user.disabled} mustChangePassword={user.mustChangePassword} />
+        {/* Right — only visible to admins or the profile owner */}
+        {(isAdmin || isSelf) && (
+          <div className="space-y-5">
+            {/* Role & Access */}
+            <SectionCard title="Role & Access" icon={ShieldCheck}>
+              <div className="space-y-3 divide-y divide-border/50">
+                <InfoRow label="System Role" value={user.role === "admin" ? "Admin" : "Team Member"} />
+                <div className="pt-3"><InfoRow label="Date Joined" value={joinDate} /></div>
+                <div className="pt-3 flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Account Status</span>
+                  <StatusBadge disabled={user.disabled} mustChangePassword={user.mustChangePassword} />
+                </div>
+                {user.additionalEmails && user.additionalEmails.length > 0 && (
+                  <div className="pt-3 space-y-1">
+                    <p className="text-sm text-muted-foreground">Additional Emails</p>
+                    {user.additionalEmails.map((em) => (
+                      <p key={em} className="text-xs font-mono text-foreground break-all">{em}</p>
+                    ))}
+                  </div>
+                )}
               </div>
-              {user.additionalEmails && user.additionalEmails.length > 0 && (
-                <div className="pt-3 space-y-1">
-                  <p className="text-sm text-muted-foreground">Additional Emails</p>
-                  {user.additionalEmails.map((em) => (
-                    <p key={em} className="text-xs font-mono text-foreground break-all">{em}</p>
-                  ))}
-                </div>
-              )}
-            </div>
-          </SectionCard>
+            </SectionCard>
 
-          {/* Upcoming Sessions */}
-          <SectionCard title="Upcoming Sessions" icon={CalendarDays}>
-            <div className="space-y-3">
-              {upcomingSessions.map((s) => (
-                <div key={s.id} className="flex items-start gap-3 rounded-lg border border-border bg-sidebar p-3">
-                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                    <CalendarDays className="h-3.5 w-3.5 text-primary" />
+            {/* Upcoming Sessions */}
+            <SectionCard title="Upcoming Sessions" icon={CalendarDays}>
+              <div className="space-y-3">
+                {upcomingSessions.map((s) => (
+                  <div key={s.id} className="flex items-start gap-3 rounded-lg border border-border bg-sidebar p-3">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                      <CalendarDays className="h-3.5 w-3.5 text-primary" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">{s.candidateName}</p>
+                      <p className="text-xs text-muted-foreground">{s.type}</p>
+                      <p className="mt-1 text-xs font-medium text-primary">{s.date} · {s.time}</p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">{s.candidateName}</p>
-                    <p className="text-xs text-muted-foreground">{s.type}</p>
-                    <p className="mt-1 text-xs font-medium text-primary">{s.date} · {s.time}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </SectionCard>
+                ))}
+              </div>
+            </SectionCard>
 
-          {/* Notifications */}
-          <SectionCard title="Notification Preferences" icon={Bell}>
-            <div className="space-y-4">
-              {(
-                [
-                  { key: "newAssignment", label: "New Assignment", desc: "When a candidate is assigned" },
-                  { key: "sessionReminder", label: "Session Reminders", desc: "24h before a scheduled session" },
-                  { key: "candidateUpdate", label: "Candidate Updates", desc: "Progress milestones reached" },
-                  { key: "weeklyReport", label: "Weekly Report", desc: "Summary every Monday morning" },
-                ] as { key: keyof NotifPrefs; label: string; desc: string }[]
-              ).map(({ key, label, desc }) => (
-                <div key={key} className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">{label}</p>
-                    <p className="text-xs text-muted-foreground">{desc}</p>
+            {/* Notifications */}
+            <SectionCard title="Notification Preferences" icon={Bell}>
+              <div className="space-y-4">
+                {(
+                  [
+                    { key: "newAssignment", label: "New Assignment", desc: "When a candidate is assigned" },
+                    { key: "sessionReminder", label: "Session Reminders", desc: "24h before a scheduled session" },
+                    { key: "candidateUpdate", label: "Candidate Updates", desc: "Progress milestones reached" },
+                    { key: "weeklyReport", label: "Weekly Report", desc: "Summary every Monday morning" },
+                  ] as { key: keyof NotifPrefs; label: string; desc: string }[]
+                ).map(({ key, label, desc }) => (
+                  <div key={key} className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-foreground">{label}</p>
+                      <p className="text-xs text-muted-foreground">{desc}</p>
+                    </div>
+                    <Toggle checked={notifPrefs[key]} onChange={(v) => handleNotifToggle(key, v)} />
                   </div>
-                  <Toggle checked={notifPrefs[key]} onChange={(v) => handleNotifToggle(key, v)} />
-                </div>
-              ))}
-              {notifSaving && (
-                <p className="text-right text-xs text-muted-foreground">Saving…</p>
-              )}
-            </div>
-          </SectionCard>
-        </div>
+                ))}
+                {notifSaving && (
+                  <p className="text-right text-xs text-muted-foreground">Saving…</p>
+                )}
+              </div>
+            </SectionCard>
+          </div>
+        )}
       </div>
 
       {/* Edit Modal */}

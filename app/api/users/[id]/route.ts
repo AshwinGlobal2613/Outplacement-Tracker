@@ -7,13 +7,16 @@ import { getUserById, updateUser, deleteUser } from "@/lib/db";
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  // Allow admins to fetch anyone; allow users to fetch their own profile
-  if (session.user.role !== "admin" && session.user.id !== params.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
   const user = await getUserById(params.id);
   if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { password: _pw, ...safe } = user;
+  // Non-admins viewing someone else's profile get a stripped-down response
+  const isAdmin = session.user.role === "admin";
+  const isSelf = session.user.id === params.id;
+  if (!isAdmin && !isSelf) {
+    const { notificationPreferences: _np, disabled: _d, mustChangePassword: _mcp, additionalEmails: _ae, ...publicSafe } = safe;
+    return NextResponse.json(publicSafe);
+  }
   return NextResponse.json(safe);
 }
 
