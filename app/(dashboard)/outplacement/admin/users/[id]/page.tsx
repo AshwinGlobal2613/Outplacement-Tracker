@@ -10,7 +10,7 @@ import {
   Phone,
   Globe,
   Link2,
-  Calendar,
+  CalendarDays,
   Users,
   Briefcase,
   CheckCircle2,
@@ -564,12 +564,12 @@ export default function TeamMemberProfilePage() {
           </SectionCard>
 
           {/* Upcoming Sessions */}
-          <SectionCard title="Upcoming Sessions" icon={Calendar}>
+          <SectionCard title="Upcoming Sessions" icon={CalendarDays}>
             <div className="space-y-3">
               {upcomingSessions.map((s) => (
                 <div key={s.id} className="flex items-start gap-3 rounded-lg border border-border bg-sidebar p-3">
                   <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                    <Calendar className="h-3.5 w-3.5 text-primary" />
+                    <CalendarDays className="h-3.5 w-3.5 text-primary" />
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-foreground truncate">{s.candidateName}</p>
