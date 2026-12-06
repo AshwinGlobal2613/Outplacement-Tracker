@@ -84,7 +84,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       networkingPersonalBranding: "Networking & Personal Branding",
     };
     const newlyCompleted = Object.entries(MILESTONE_LABELS)
-      .filter(([key]) => body.progress[key] === true && !(before.progress as Record<string, boolean>)[key])
+      .filter(([key]) => body.progress[key] === true && !(before.progress as unknown as Record<string, boolean>)[key])
       .map(([, label]) => label);
 
     if (newlyCompleted.length > 0) {

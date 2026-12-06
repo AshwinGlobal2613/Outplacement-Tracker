@@ -227,8 +227,8 @@ export async function GET(req: NextRequest) {
         link: "/outplacement",
       },
       (to, name) => sendWeeklyReportEmail(to, name, {
-        mySessions,
-        upcomingSessions: myUpcoming,
+        mySessions: mySessions.map((s) => ({ candidateName: s.candidateName, date: s.date, time: s.time, title: s.sessionTitle })),
+        upcomingSessions: myUpcoming.map((s) => ({ candidateName: s.candidateName, date: s.date, time: s.time, title: s.sessionTitle })),
         activeCandidates: totalActive,
         newCandidates: newCandidates.length,
         weekLabel,

@@ -137,12 +137,6 @@ export async function GET(req: NextRequest) {
   }
 
   // ── Email + in-app reminders to coaches (checks sessionReminder pref) ───
-  for (const [, { sessions: coachSessions }] of Object.entries(sessionsByPerson)) {
-    // Find the user record by email to get their id
-    const user = users.find((u) => u.email === coachSessions[0] && u.name);
-    if (!user) continue; // already matched by name below
-  }
-
   for (const [name, { email, sessions: coachSessions }] of Object.entries(sessionsByPerson)) {
     const user = users.find((u) => u.email === email);
     if (!user) continue;
