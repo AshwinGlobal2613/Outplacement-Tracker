@@ -408,6 +408,7 @@ export default function TeamMemberProfilePage() {
   const [editOpen, setEditOpen] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>(DEFAULT_NOTIF_PREFS);
   const [notifSaving, setNotifSaving] = useState(false);
+  const [totalSessions, setTotalSessions] = useState<number | null>(null);
 
   const upcomingSessions = [
     { id: "1", candidateName: "Alexander Kowald", type: "CV Review", date: "Today", time: "2:00 PM" },
@@ -428,12 +429,30 @@ export default function TeamMemberProfilePage() {
   async function loadUser() {
     setLoading(true);
     try {
-      const res = await fetch(`/api/users/${userId}`);
-      if (!res.ok) { router.push("/outplacement/admin/users"); return; }
-      const data = await res.json();
+      const [userRes, candidatesRes] = await Promise.all([
+        fetch(`/api/users/${userId}`),
+        fetch("/api/candidates"),
+      ]);
+      if (!userRes.ok) { router.push("/outplacement/admin/users"); return; }
+      const data = await userRes.json();
       setUser(data);
       if (data.notificationPreferences) {
         setNotifPrefs({ ...DEFAULT_NOTIF_PREFS, ...data.notificationPreferences });
+      }
+      if (candidatesRes.ok) {
+        const candidates = await candidatesRes.json();
+        const name = data.name?.toLowerCase() ?? "";
+        let count = 0;
+        for (const c of candidates) {
+          const coaches = [
+            ...(c.leadCoach ?? "").split(",").map((n: string) => n.trim().toLowerCase()),
+            ...(c.support ?? "").split(",").map((n: string) => n.trim().toLowerCase()),
+          ];
+          if (coaches.includes(name)) {
+            count += (c.sessions ?? []).length;
+          }
+        }
+        setTotalSessions(count);
       }
     } catch { /* ignore */ } finally {
       setLoading(false);
@@ -516,7 +535,7 @@ export default function TeamMemberProfilePage() {
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: "Total Sessions Delivered", value: "—" },
+          { label: "Total Sessions Delivered", value: totalSessions !== null ? String(totalSessions) : "—" },
           { label: "Last Active", value: "Today" },
         ].map((s) => (
           <div key={s.label} className="rounded-xl border border-border bg-card px-5 py-4">
