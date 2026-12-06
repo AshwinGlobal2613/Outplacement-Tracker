@@ -8,7 +8,10 @@ import {
   deleteCandidate,
   createNotificationsForAllUsers,
   addActivityLog,
+  getUsers,
 } from "@/lib/db";
+import { notifyUser } from "@/lib/notify";
+import { sendMilestoneUpdateEmail } from "@/lib/email";
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const candidate = await getCandidateById(params.id);
@@ -70,6 +73,43 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     `${session.user.name} updated candidate: ${updated.candidateName}`,
     `/outplacement/candidates/${updated.id}`
   );
+
+  // Detect newly completed milestones and notify assigned coaches
+  if (body.progress && before?.progress) {
+    const MILESTONE_LABELS: Record<string, string> = {
+      introductorySession: "Introductory Session",
+      cvSessions: "CV Sessions",
+      linkedinProfile: "LinkedIn Profile",
+      profiling: "Profiling",
+      networkingPersonalBranding: "Networking & Personal Branding",
+    };
+    const newlyCompleted = Object.entries(MILESTONE_LABELS)
+      .filter(([key]) => body.progress[key] === true && !(before.progress as Record<string, boolean>)[key])
+      .map(([, label]) => label);
+
+    if (newlyCompleted.length > 0) {
+      getUsers().then((users) => {
+        const coaches = [
+          ...(updated.leadCoach || "").split(",").map((n) => n.trim()).filter(Boolean),
+          ...(updated.support || "").split(",").map((n) => n.trim()).filter(Boolean),
+        ];
+        for (const name of coaches) {
+          const user = users.find((u) => u.name.trim().toLowerCase() === name.toLowerCase());
+          if (user) {
+            notifyUser(
+              user.id,
+              "candidateUpdate",
+              {
+                message: `${updated.candidateName} completed: ${newlyCompleted.join(", ")}`,
+                link: `/outplacement/candidates/${updated.id}`,
+              },
+              (to, coachName) => sendMilestoneUpdateEmail(to, coachName, updated.candidateName, updated.id, newlyCompleted)
+            ).catch(() => {});
+          }
+        }
+      }).catch(() => {});
+    }
+  }
 
   return NextResponse.json(updated);
 }

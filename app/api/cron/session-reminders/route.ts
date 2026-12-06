@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCandidates, getUsers } from "@/lib/db";
-import { sendSessionReminderEmail } from "@/lib/email";
+import { notifyUser } from "@/lib/notify";
+import { sendCoachSessionReminderEmail, sendSessionReminderEmail } from "@/lib/email";
 
 function getTargetDate(): string {
   // Cron runs at 8 AM UTC (12 PM GST). Find the date 24 hours from now.
@@ -133,6 +134,34 @@ export async function GET(req: NextRequest) {
       ],
     });
     dmsSent++;
+  }
+
+  // ── Email + in-app reminders to coaches (checks sessionReminder pref) ───
+  for (const [, { sessions: coachSessions }] of Object.entries(sessionsByPerson)) {
+    // Find the user record by email to get their id
+    const user = users.find((u) => u.email === coachSessions[0] && u.name);
+    if (!user) continue; // already matched by name below
+  }
+
+  for (const [name, { email, sessions: coachSessions }] of Object.entries(sessionsByPerson)) {
+    const user = users.find((u) => u.email === email);
+    if (!user) continue;
+    const sessionPayload = coachSessions.map((s) => ({
+      candidateName: s.candidateName,
+      sessionTitle: s.sessionTitle,
+      time: s.time,
+      duration: s.duration,
+      location: s.location,
+    }));
+    await notifyUser(
+      user.id,
+      "sessionReminder",
+      {
+        message: `You have ${coachSessions.length} session${coachSessions.length > 1 ? "s" : ""} tomorrow`,
+        link: "/outplacement/sessions",
+      },
+      (to, coachName) => sendCoachSessionReminderEmail(to, coachName, sessionPayload, tomorrow)
+    ).catch((err) => console.error(`[session-reminders] Coach notify failed for ${name}:`, err));
   }
 
   // ── Email reminders to candidates ────────────────────────────────────────

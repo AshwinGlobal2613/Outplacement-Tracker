@@ -613,6 +613,22 @@ export async function getNotificationsForUser(userId: string): Promise<Notificat
   return (data ?? []).map((r) => toNotification(r as Record<string, unknown>));
 }
 
+export async function createNotificationForUser(
+  userId: string,
+  message: string,
+  link: string
+): Promise<void> {
+  const { error } = await supabase.from("notifications").insert({
+    id: `notif_${Date.now()}_${userId.slice(-6)}`,
+    user_id: userId,
+    message,
+    link,
+    read: false,
+    created_at: new Date().toISOString(),
+  });
+  if (error) throw error;
+}
+
 export async function createNotificationsForAllUsers(
   excludeUserId: string,
   message: string,

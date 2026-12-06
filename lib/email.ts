@@ -394,6 +394,125 @@ export async function sendSessionCancellationEmail(
   );
 }
 
+// ─── Coach Session Reminder (24hr) ───────────────────────────────────────────
+
+export async function sendCoachSessionReminderEmail(
+  to: string,
+  coachName: string,
+  sessions: { candidateName: string; sessionTitle: string; time: string; duration: number; location: string; meetingLink?: string }[],
+  date: string
+): Promise<void> {
+  const formatted = new Date(date + "T00:00:00").toLocaleDateString("en-GB", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+  });
+  const rows = sessions.map((s) =>
+    `<tr style="background:${C.card};">
+      <td style="padding:10px 16px;vertical-align:top;width:28%;color:${C.mauve};font-size:13px;white-space:nowrap;">${s.time}</td>
+      <td style="padding:10px 16px;vertical-align:top;">
+        <p style="margin:0;color:${C.text};font-size:13px;font-weight:600;">${s.candidateName}</p>
+        <p style="margin:2px 0 0;color:${C.muted};font-size:12px;">${s.sessionTitle} · ${s.duration} min</p>
+        ${s.meetingLink ? `<a href="${s.meetingLink}" style="color:#818cf8;font-size:12px;">Join meeting →</a>` : (s.location ? `<p style="margin:2px 0 0;color:${C.muted};font-size:12px;">${s.location}</p>` : "")}
+      </td>
+    </tr>`
+  ).join("");
+
+  await sendEmail(to, `Your sessions tomorrow — ${formatted}`, layout(`
+    <h2 style="color:${C.crimson};margin:0 0 6px;font-size:22px;">Sessions Tomorrow ⏰</h2>
+    <p style="color:${C.muted};margin:0 0 24px;font-size:14px;line-height:1.6;">
+      Hi <strong style="color:${C.text};">${coachName}</strong>, you have
+      <strong style="color:${C.text};">${sessions.length} session${sessions.length > 1 ? "s" : ""}</strong> scheduled for tomorrow, ${formatted}.
+    </p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:8px;overflow:hidden;border:1px solid ${C.border};margin:0 0 24px;">
+      <thead>
+        <tr style="background:${C.dark};">
+          <th style="padding:10px 16px;text-align:left;color:${C.mauve};font-size:11px;text-transform:uppercase;letter-spacing:0.5px;font-weight:600;">Time</th>
+          <th style="padding:10px 16px;text-align:left;color:${C.mauve};font-size:11px;text-transform:uppercase;letter-spacing:0.5px;font-weight:600;">Candidate & Session</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${ctaButton("Open OMS", `${BASE_URL}/outplacement`)}
+    ${divider()}
+    <p style="color:${C.muted};font-size:12px;margin:0;">This reminder was sent because you have sessions scheduled tomorrow. Update your notification preferences in your profile.</p>
+  `));
+}
+
+// ─── Weekly Report (team member) ─────────────────────────────────────────────
+
+export async function sendWeeklyReportEmail(
+  to: string,
+  name: string,
+  stats: {
+    mySessions: { candidateName: string; date: string; time: string; title: string }[];
+    upcomingSessions: { candidateName: string; date: string; time: string; title: string }[];
+    activeCandidates: number;
+    newCandidates: number;
+    weekLabel: string;
+  }
+): Promise<void> {
+  const sessionRows = (items: typeof stats.mySessions) =>
+    items.length === 0
+      ? `<tr><td colspan="3" style="padding:12px 16px;color:${C.muted};font-size:13px;font-style:italic;">None</td></tr>`
+      : items.map((s) => `
+          <tr>
+            <td style="padding:9px 16px;color:${C.text};font-size:13px;">${s.date}</td>
+            <td style="padding:9px 16px;color:${C.text};font-size:13px;font-weight:600;">${s.candidateName}</td>
+            <td style="padding:9px 16px;color:${C.muted};font-size:13px;">${s.title} · ${s.time}</td>
+          </tr>`).join("");
+
+  await sendEmail(to, `Your weekly summary — w/c ${stats.weekLabel}`, layout(`
+    <h2 style="color:${C.crimson};margin:0 0 6px;font-size:22px;">Weekly Summary 📊</h2>
+    <p style="color:${C.muted};margin:0 0 24px;font-size:14px;line-height:1.6;">
+      Hi <strong style="color:${C.text};">${name}</strong>, here's your summary for the week of ${stats.weekLabel}.
+    </p>
+
+    ${detailsTable([
+      ["Active Candidates", String(stats.activeCandidates)],
+      ["New This Week", String(stats.newCandidates)],
+      ["Your Sessions (past 7 days)", String(stats.mySessions.length)],
+      ["Your Sessions (next 7 days)", String(stats.upcomingSessions.length)],
+    ])}
+
+    <p style="color:${C.text};font-size:13px;font-weight:600;margin:0 0 8px;text-transform:uppercase;letter-spacing:0.5px;">Sessions Last Week</p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:8px;overflow:hidden;border:1px solid ${C.border};margin:0 0 24px;">
+      <tbody>${sessionRows(stats.mySessions)}</tbody>
+    </table>
+
+    <p style="color:${C.text};font-size:13px;font-weight:600;margin:0 0 8px;text-transform:uppercase;letter-spacing:0.5px;">Upcoming Sessions</p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:8px;overflow:hidden;border:1px solid ${C.border};margin:0 0 24px;">
+      <tbody>${sessionRows(stats.upcomingSessions)}</tbody>
+    </table>
+
+    ${ctaButton("Open OMS", `${BASE_URL}/outplacement`)}
+    ${divider()}
+    <p style="color:${C.muted};font-size:12px;margin:0;">Update your notification preferences in your OMS profile to manage these emails.</p>
+  `));
+}
+
+// ─── Candidate Milestone Update ───────────────────────────────────────────────
+
+export async function sendMilestoneUpdateEmail(
+  to: string,
+  coachName: string,
+  candidateName: string,
+  candidateId: string,
+  completedMilestones: string[]
+): Promise<void> {
+  const milestoneList = completedMilestones
+    .map((m) => `<li style="margin:4px 0;color:${C.text};font-size:13px;">✅ ${m}</li>`)
+    .join("");
+
+  await sendEmail(to, `Milestone update — ${candidateName}`, layout(`
+    <h2 style="color:${C.crimson};margin:0 0 6px;font-size:22px;">Candidate Progress Update 🎯</h2>
+    <p style="color:${C.muted};margin:0 0 24px;font-size:14px;line-height:1.6;">
+      Hi <strong style="color:${C.text};">${coachName}</strong>, your candidate
+      <strong style="color:${C.text};">${candidateName}</strong> has completed new milestones:
+    </p>
+    <ul style="margin:0 0 24px;padding:0 0 0 20px;">${milestoneList}</ul>
+    ${ctaButton("View Candidate Profile", `${BASE_URL}/outplacement/candidates/${candidateId}`)}
+  `));
+}
+
 // ─── Session Reminder (candidate 24hr) ───────────────────────────────────────
 
 export async function sendSessionReminderEmail(

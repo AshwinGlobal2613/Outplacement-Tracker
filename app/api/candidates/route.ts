@@ -9,6 +9,7 @@ import {
   addActivityLog,
   getUsers,
 } from "@/lib/db";
+import { notifyUser } from "@/lib/notify";
 import { Candidate } from "@/lib/types";
 import { sendCandidateAssignedEmail } from "@/lib/email";
 
@@ -90,59 +91,51 @@ export async function POST(req: NextRequest) {
     `/outplacement/candidates/${candidate.id}`
   );
 
-  // Fire-and-forget: email the assigned Lead Coach and Support
+  // Fire-and-forget: notify assigned Lead Coach and Support (respects their preferences)
   if (candidate.leadCoach || candidate.support) {
     getUsers()
       .then((users) => {
-        const emailPromises: Promise<void>[] = [];
+        const promises: Promise<void>[] = [];
 
-        if (candidate.leadCoach) {
-          const coach = users.find(
-            (u) => u.name.trim().toLowerCase() === candidate.leadCoach.trim().toLowerCase()
-          );
-          if (coach?.email) {
-            emailPromises.push(
-              sendCandidateAssignedEmail(
-                coach.email,
-                coach.name,
-                "Lead Coach",
-                candidate.candidateName,
-                candidate.id,
-                candidate.partner,
-                candidate.levelOfSupport,
-                candidate.duration
-              ).catch((err) =>
-                console.error("[email] Lead Coach notification failed:", err)
+        const makeEmailFn = (role: "Lead Coach" | "Support") =>
+          (to: string, name: string) =>
+            sendCandidateAssignedEmail(
+              to, name, role,
+              candidate.candidateName, candidate.id,
+              candidate.partner, candidate.levelOfSupport, candidate.duration
+            );
+
+        for (const name of (candidate.leadCoach || "").split(",").map((n) => n.trim()).filter(Boolean)) {
+          const user = users.find((u) => u.name.trim().toLowerCase() === name.toLowerCase());
+          if (user) {
+            promises.push(
+              notifyUser(
+                user.id,
+                "newAssignment",
+                { message: `New candidate assigned: ${candidate.candidateName}`, link: `/outplacement/candidates/${candidate.id}` },
+                makeEmailFn("Lead Coach")
               )
             );
           }
         }
 
-        if (candidate.support) {
-          const support = users.find(
-            (u) => u.name.trim().toLowerCase() === candidate.support.trim().toLowerCase()
-          );
-          if (support?.email) {
-            emailPromises.push(
-              sendCandidateAssignedEmail(
-                support.email,
-                support.name,
-                "Support",
-                candidate.candidateName,
-                candidate.id,
-                candidate.partner,
-                candidate.levelOfSupport,
-                candidate.duration
-              ).catch((err) =>
-                console.error("[email] Support notification failed:", err)
+        for (const name of (candidate.support || "").split(",").map((n) => n.trim()).filter(Boolean)) {
+          const user = users.find((u) => u.name.trim().toLowerCase() === name.toLowerCase());
+          if (user) {
+            promises.push(
+              notifyUser(
+                user.id,
+                "newAssignment",
+                { message: `New candidate assigned: ${candidate.candidateName}`, link: `/outplacement/candidates/${candidate.id}` },
+                makeEmailFn("Support")
               )
             );
           }
         }
 
-        return Promise.all(emailPromises);
+        return Promise.all(promises);
       })
-      .catch((err) => console.error("[email] Failed to fetch users for notifications:", err));
+      .catch((err) => console.error("[notify] Failed to notify assigned users:", err));
   }
 
   return NextResponse.json(candidate, { status: 201 });

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCandidates, getUsers } from "@/lib/db";
+import { notifyUser } from "@/lib/notify";
+import { sendWeeklyReportEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -192,6 +194,7 @@ export async function GET(req: NextRequest) {
     blocks,
   };
 
+  // Slack DMs to admins (existing behaviour)
   let dmsSent = 0;
   for (const admin of admins) {
     if (!admin.email) continue;
@@ -201,9 +204,44 @@ export async function GET(req: NextRequest) {
     dmsSent++;
   }
 
+  // Email + in-app weekly report to all active team members (checks weeklyReport pref)
+  const teamMembers = users.filter((u) => !u.disabled && (u.role === "admin" || u.role === "team_member"));
+  const weekLabel = weekStartStr;
+  let emailsSent = 0;
+
+  for (const member of teamMembers) {
+    const memberName = member.name.toLowerCase();
+
+    const mySessions = thisWeekSessions.filter(
+      (s) => s.coach.toLowerCase().split(",").map((n) => n.trim()).includes(memberName)
+    );
+    const myUpcoming = upcomingSessions.filter(
+      (s) => s.coach.toLowerCase().split(",").map((n) => n.trim()).includes(memberName)
+    );
+
+    await notifyUser(
+      member.id,
+      "weeklyReport",
+      {
+        message: `Your weekly summary for w/c ${weekLabel} — ${mySessions.length} sessions last week`,
+        link: "/outplacement",
+      },
+      (to, name) => sendWeeklyReportEmail(to, name, {
+        mySessions,
+        upcomingSessions: myUpcoming,
+        activeCandidates: totalActive,
+        newCandidates: newCandidates.length,
+        weekLabel,
+      })
+    ).catch((err) => console.error(`[weekly-digest] Email failed for ${member.name}:`, err));
+
+    emailsSent++;
+  }
+
   return NextResponse.json({
     ok: true,
     adminDmsSent: dmsSent,
+    emailsSent,
     sessions: thisWeekSessions.length,
     newCandidates: newCandidates.length,
     stale: staleCandidates.length,
