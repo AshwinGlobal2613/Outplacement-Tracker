@@ -23,7 +23,9 @@ import {
   ChevronDown,
   UserCircle,
   Mail,
+  ExternalLink,
 } from "lucide-react";
+import Link from "next/link";
 
 type UserRole = "admin" | "team_member" | "candidate";
 
@@ -697,6 +699,16 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1">
+                          {/* View Profile — internal staff only */}
+                          {!isPortalUser && (
+                            <Link
+                              href={`/outplacement/admin/users/${user.id}`}
+                              title="View profile"
+                              className="rounded-md p-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </Link>
+                          )}
                           {/* Edit */}
                           <button
                             onClick={() => {
