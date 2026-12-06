@@ -9,23 +9,15 @@ import {
   Mail,
   Phone,
   Globe,
-  Linkedin,
-  MapPin,
+  Link2,
   Calendar,
   Users,
-  Clock,
-  Activity,
-  Award,
   Briefcase,
   CheckCircle2,
   Bell,
-  BellOff,
   Pencil,
   UserPlus,
   ShieldCheck,
-  User,
-  BookOpen,
-  Languages,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -425,7 +417,7 @@ export default function TeamMemberProfilePage() {
               {/* LinkedIn */}
               {user.linkedinUrl && (
                 <div className="flex items-center gap-3">
-                  <Linkedin className="h-4 w-4 text-muted-foreground" />
+                  <Link2 className="h-4 w-4 text-muted-foreground" />
                   <a
                     href={user.linkedinUrl}
                     target="_blank"
