@@ -339,8 +339,12 @@ export default function TeamMemberProfilePage() {
 
   useEffect(() => {
     if (status === "unauthenticated") { router.push("/login"); return; }
-    if (status === "authenticated" && session?.user?.role !== "admin") { router.push("/outplacement"); return; }
-    if (status === "authenticated") loadUser();
+    if (status === "authenticated") {
+      const isAdmin = session?.user?.role === "admin";
+      const isSelf = session?.user?.id === userId;
+      if (!isAdmin && !isSelf) { router.push("/outplacement"); return; }
+      loadUser();
+    }
   }, [status, session]);
 
   async function loadUser() {

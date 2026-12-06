@@ -6,7 +6,9 @@ import { getUserById, updateUser, deleteUser } from "@/lib/db";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session || session.user.role !== "admin") {
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Allow admins to fetch anyone; allow users to fetch their own profile
+  if (session.user.role !== "admin" && session.user.id !== params.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const user = await getUserById(params.id);
@@ -17,7 +19,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session || session.user.role !== "admin") {
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Allow admins to update anyone; allow users to update their own profile only
+  const isSelf = session.user.id === params.id;
+  if (session.user.role !== "admin" && !isSelf) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -45,8 +50,11 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     if (body.clientCompany !== undefined) updates.clientCompany = body.clientCompany;
     if (body.candidateId  !== undefined) updates.candidateId  = body.candidateId;
   }
-  if (body.disabled !== undefined) updates.disabled = body.disabled;
-  if (body.mustChangePassword !== undefined) updates.mustChangePassword = body.mustChangePassword;
+  // Only admins can change sensitive access fields
+  if (session.user.role === "admin") {
+    if (body.disabled !== undefined) updates.disabled = body.disabled;
+    if (body.mustChangePassword !== undefined) updates.mustChangePassword = body.mustChangePassword;
+  }
   if (body.profile !== undefined) updates.profile = body.profile;
 
   if (body.password && body.password.length >= 8) {

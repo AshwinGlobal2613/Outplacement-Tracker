@@ -201,22 +201,24 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
           "flex items-center rounded-lg py-2",
           collapsed ? "justify-center" : "gap-3 px-2"
         )}>
-          <div
-            title={collapsed ? (session?.user?.name ?? "Guest") : undefined}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary cursor-default"
+          <Link
+            href="/outplacement/profile"
+            onClick={onClose}
+            title={collapsed ? (session?.user?.name ?? "Guest") : "My Profile"}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary hover:bg-primary/30 transition-colors"
           >
             {initials}
-          </div>
+          </Link>
           {!collapsed && (
             <>
-              <div className="flex-1 min-w-0">
+              <Link href="/outplacement/profile" onClick={onClose} className="flex-1 min-w-0 hover:opacity-80 transition-opacity">
                 <p className="text-sm font-medium text-sidebar-foreground truncate">
                   {session?.user?.name ?? "Guest"}
                 </p>
                 <p className="text-xs text-muted-foreground capitalize">
                   {session?.user?.role === "admin" ? "Admin" : "Team Member"}
                 </p>
-              </div>
+              </Link>
               <button
                 onClick={() => signOut({ callbackUrl: "/login" })}
                 title="Sign out"
