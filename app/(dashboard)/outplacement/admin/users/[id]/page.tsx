@@ -11,7 +11,6 @@ import {
   Globe,
   Link2,
   CalendarDays,
-  Users,
   Briefcase,
   CheckCircle2,
   Bell,
@@ -51,13 +50,6 @@ interface UserProfile {
   profile?: ProfileData;
 }
 
-interface AssignedCandidate {
-  id: string;
-  candidateName: string;
-  clientName: string;
-  status: string;
-  progress: number;
-}
 
 interface NotifPrefs {
   newAssignment: boolean;
@@ -122,13 +114,6 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
   );
 }
 
-function ProgressBar({ value }: { value: number }) {
-  return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-      <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
-    </div>
-  );
-}
 
 function SectionCard({ title, icon: Icon, onEdit, children }: { title: string; icon: React.ElementType; onEdit?: () => void; children: React.ReactNode }) {
   return (
@@ -322,7 +307,6 @@ export default function TeamMemberProfilePage() {
 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [assignedCandidates, setAssignedCandidates] = useState<AssignedCandidate[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>({
     newAssignment: true,
@@ -354,19 +338,6 @@ export default function TeamMemberProfilePage() {
       if (!res.ok) { router.push("/outplacement/admin/users"); return; }
       const data = await res.json();
       setUser(data);
-      const cRes = await fetch(`/api/candidates?coachId=${userId}`);
-      if (cRes.ok) {
-        const candidates = await cRes.json();
-        if (Array.isArray(candidates)) {
-          setAssignedCandidates(candidates.map((c) => ({
-            id: c.id,
-            candidateName: c.candidateName,
-            clientName: c.clientName,
-            status: c.status ?? "active",
-            progress: typeof c.progress === "number" ? c.progress : 0,
-          })));
-        }
-      }
     } catch { /* ignore */ } finally {
       setLoading(false);
     }
@@ -429,9 +400,7 @@ export default function TeamMemberProfilePage() {
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: "Assigned Candidates", value: assignedCandidates.length },
           { label: "Total Sessions Delivered", value: "—" },
-          { label: "Active Programmes", value: assignedCandidates.filter((c) => c.status === "active").length },
           { label: "Last Active", value: "Today" },
         ].map((s) => (
           <div key={s.label} className="rounded-xl border border-border bg-card px-5 py-4">
@@ -514,31 +483,6 @@ export default function TeamMemberProfilePage() {
             </div>
           </SectionCard>
 
-          {/* Assigned Candidates */}
-          <SectionCard title="Assigned Candidates" icon={Users}>
-            {assignedCandidates.length === 0 ? (
-              <p className="text-sm italic text-muted-foreground/50">No candidates assigned yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {assignedCandidates.map((c) => (
-                  <Link key={c.id} href={`/outplacement/candidates/${c.id}`}
-                    className="flex items-center gap-3 rounded-lg border border-border bg-sidebar p-3 hover:bg-sidebar-accent transition-colors">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                      {getInitials(c.candidateName)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-sm font-medium text-foreground">{c.candidateName}</p>
-                        <span className="shrink-0 text-xs font-semibold text-primary">{c.progress}%</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground truncate">{c.clientName}</p>
-                      <ProgressBar value={c.progress} />
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </SectionCard>
         </div>
 
         {/* Right */}
