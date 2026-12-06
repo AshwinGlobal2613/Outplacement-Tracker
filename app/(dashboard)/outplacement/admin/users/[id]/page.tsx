@@ -363,7 +363,7 @@ export default function TeamMemberProfilePage() {
             candidateName: c.candidateName,
             clientName: c.clientName,
             status: c.status ?? "active",
-            progress: c.progress ?? 0,
+            progress: typeof c.progress === "number" ? c.progress : 0,
           })));
         }
       }
