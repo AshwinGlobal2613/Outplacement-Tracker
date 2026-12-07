@@ -442,15 +442,15 @@ export default function TeamMemberProfilePage() {
       }
       if (candidatesRes.ok) {
         const candidates = await candidatesRes.json();
-        const name = data.name?.toLowerCase() ?? "";
+        const name = (data.name ?? "").trim().toLowerCase();
         let count = 0;
         for (const c of candidates) {
           const coaches = [
-            ...(c.leadCoach ?? "").split(",").map((n: string) => n.trim().toLowerCase()),
-            ...(c.support ?? "").split(",").map((n: string) => n.trim().toLowerCase()),
+            ...(c.leadCoach ?? "").split(",").map((n: string) => n.trim().toLowerCase()).filter(Boolean),
+            ...(c.support ?? "").split(",").map((n: string) => n.trim().toLowerCase()).filter(Boolean),
           ];
-          if (coaches.includes(name)) {
-            count += (c.sessions ?? []).length;
+          if (coaches.some((coach: string) => coach === name || name.includes(coach) || coach.includes(name))) {
+            count += typeof c.sessionsCompleted === "number" ? c.sessionsCompleted : 0;
           }
         }
         setTotalSessions(count);
