@@ -347,6 +347,236 @@ function JobSearchSection({ defaultKeyword, defaultLocation }: { defaultKeyword:
   );
 }
 
+// ─── My Jobs tracker ──────────────────────────────────────────────────────────
+type JobStatus = "Saved" | "Applied" | "Interview" | "Offer" | "Closed" | "Archived";
+
+type SavedJob = {
+  id: string;
+  jobTitle: string;
+  company: string;
+  location?: string;
+  dateSaved: string;
+  followUpDate?: string;
+  status: JobStatus;
+  applyLink?: string;
+  notes?: string;
+};
+
+const STATUS_COLORS: Record<JobStatus, string> = {
+  Saved:     "bg-blue-500/15 text-blue-400 border-blue-500/30",
+  Applied:   "bg-violet-500/15 text-violet-400 border-violet-500/30",
+  Interview: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+  Offer:     "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+  Closed:    "bg-muted/50 text-muted-foreground border-border",
+  Archived:  "bg-muted/30 text-muted-foreground/60 border-border",
+};
+
+const ALL_STATUSES: JobStatus[] = ["Saved", "Applied", "Interview", "Offer", "Closed", "Archived"];
+
+function MyJobsSection({ onSearchClick }: { onSearchClick: () => void }) {
+  const [jobs, setJobs] = useState<SavedJob[]>([]);
+  const [statusFilter, setStatusFilter] = useState<JobStatus | null>(null);
+  const [sortBy, setSortBy] = useState<"followUp" | "dateSaved" | "title">("followUp");
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editJob, setEditJob] = useState<SavedJob | null>(null);
+
+  // Add / edit form state
+  const [form, setForm] = useState({ jobTitle: "", company: "", location: "", followUpDate: "", status: "Saved" as JobStatus, applyLink: "", notes: "" });
+
+  function openAdd() { setForm({ jobTitle: "", company: "", location: "", followUpDate: "", status: "Saved", applyLink: "", notes: "" }); setEditJob(null); setShowAddModal(true); }
+  function openEdit(job: SavedJob) { setForm({ jobTitle: job.jobTitle, company: job.company, location: job.location ?? "", followUpDate: job.followUpDate ?? "", status: job.status, applyLink: job.applyLink ?? "", notes: job.notes ?? "" }); setEditJob(job); setShowAddModal(true); }
+
+  function saveJob() {
+    if (!form.jobTitle.trim() || !form.company.trim()) return;
+    if (editJob) {
+      setJobs(prev => prev.map(j => j.id === editJob.id ? { ...j, ...form } : j));
+    } else {
+      setJobs(prev => [...prev, { id: Date.now().toString(), ...form, dateSaved: new Date().toISOString().split("T")[0] }]);
+    }
+    setShowAddModal(false);
+  }
+
+  function deleteJob(id: string) { setJobs(prev => prev.filter(j => j.id !== id)); }
+
+  function downloadCSV() {
+    const header = "Job Title,Company,Location,Date Saved,Follow-up Date,Status,Apply Link";
+    const rows = jobs.map(j => `"${j.jobTitle}","${j.company}","${j.location ?? ""}","${j.dateSaved}","${j.followUpDate ?? ""}","${j.status}","${j.applyLink ?? ""}"`);
+    const csv = [header, ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "my-jobs.csv"; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const filtered = jobs
+    .filter(j => statusFilter ? j.status === statusFilter : true)
+    .sort((a, b) => {
+      if (sortBy === "followUp") return (a.followUpDate ?? "9999") < (b.followUpDate ?? "9999") ? -1 : 1;
+      if (sortBy === "dateSaved") return a.dateSaved < b.dateSaved ? 1 : -1;
+      return a.jobTitle.localeCompare(b.jobTitle);
+    });
+
+  return (
+    <div className="p-6 space-y-5">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-foreground">Manage <span className="text-primary">My Jobs</span></h1>
+          <p className="text-sm text-muted-foreground mt-0.5">Manage your saved jobs so you can track which jobs you want to apply for and which you've gotten responses from.</p>
+        </div>
+      </div>
+
+      {/* Controls row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Sort */}
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground shrink-0">Sort by:</span>
+          <select value={sortBy} onChange={e => setSortBy(e.target.value as typeof sortBy)}
+            className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary">
+            <option value="followUp">Follow-up Date</option>
+            <option value="dateSaved">Date Saved</option>
+            <option value="title">Job Title</option>
+          </select>
+        </div>
+
+        {/* Right actions */}
+        <div className="flex items-center gap-3">
+          <button onClick={downloadCSV} disabled={jobs.length === 0}
+            className="flex items-center gap-1.5 text-xs text-primary hover:underline disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline transition-colors">
+            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+            Download CSV
+          </button>
+          <button onClick={openAdd}
+            className="flex items-center gap-1.5 text-xs text-primary hover:underline transition-colors">
+            <Plus className="h-3.5 w-3.5" /> Save an outside job
+          </button>
+        </div>
+      </div>
+
+      {/* Status filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        {ALL_STATUSES.map(s => (
+          <button key={s} onClick={() => setStatusFilter(statusFilter === s ? null : s)}
+            className={cn("rounded-full border px-3.5 py-1 text-xs font-medium transition-colors",
+              statusFilter === s ? STATUS_COLORS[s] : "border-border bg-card text-muted-foreground hover:text-foreground hover:border-primary/40"
+            )}>
+            {s}
+          </button>
+        ))}
+        {statusFilter && (
+          <button onClick={() => setStatusFilter(null)} className="text-xs text-primary hover:underline ml-1">
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      {/* Table */}
+      <div className="rounded-xl overflow-hidden border border-border">
+        {/* Table header */}
+        <div className="grid grid-cols-[2fr_1fr_1fr_1fr_auto] bg-primary px-4 py-3 gap-4">
+          {["Job Title", "Date Saved", "Follow-up", "Status", ""].map(h => (
+            <span key={h} className="text-xs font-semibold text-primary-foreground uppercase tracking-wide">{h}</span>
+          ))}
+        </div>
+
+        {/* Rows */}
+        {filtered.length === 0 ? (
+          <div className="bg-card px-4 py-16 text-center space-y-3">
+            <div className="text-5xl mx-auto w-fit">🔍</div>
+            <p className="text-base font-semibold text-foreground">No Saved Jobs</p>
+            <p className="text-sm text-muted-foreground max-w-xs mx-auto leading-relaxed">
+              When you find a job posting you want to save, click <strong>Save an outside job</strong> above or save directly from Job Search. Those jobs will appear here so you can track your applications.
+            </p>
+            <button onClick={onSearchClick} className="text-sm text-primary hover:underline">Start searching now.</button>
+          </div>
+        ) : (
+          filtered.map((job, i) => (
+            <div key={job.id} onClick={() => openEdit(job)} className={cn(
+              "grid grid-cols-[2fr_1fr_1fr_1fr_auto] px-4 py-3.5 gap-4 items-center cursor-pointer transition-colors hover:bg-sidebar-accent",
+              i % 2 === 0 ? "bg-card" : "bg-card/60"
+            )}>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground truncate">{job.jobTitle}</p>
+                <p className="text-xs text-muted-foreground truncate">{job.company}{job.location ? ` · ${job.location}` : ""}</p>
+              </div>
+              <p className="text-xs text-muted-foreground">{job.dateSaved}</p>
+              <p className="text-xs text-muted-foreground">{job.followUpDate || "—"}</p>
+              <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium w-fit", STATUS_COLORS[job.status])}>
+                {job.status}
+              </span>
+              <button onClick={e => { e.stopPropagation(); deleteJob(job.id); }}
+                className="p-1 rounded text-muted-foreground/40 hover:text-destructive transition-colors">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Add / Edit modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+              <h2 className="text-sm font-semibold text-foreground">{editJob ? "Edit Job" : "Save an Outside Job"}</h2>
+              <button onClick={() => setShowAddModal(false)} className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-3">
+              {[
+                { label: "Job Title *", key: "jobTitle", placeholder: "e.g. Senior Marketing Manager" },
+                { label: "Company *",   key: "company",  placeholder: "e.g. Accenture" },
+                { label: "Location",    key: "location", placeholder: "e.g. Dubai, UAE" },
+                { label: "Apply Link",  key: "applyLink",placeholder: "https://..." },
+              ].map(({ label, key, placeholder }) => (
+                <div key={key}>
+                  <label className="text-xs text-muted-foreground mb-1 block">{label}</label>
+                  <input value={form[key as keyof typeof form] as string}
+                    onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
+                    placeholder={placeholder}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
+                </div>
+              ))}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Follow-up Date</label>
+                  <input type="date" value={form.followUpDate} onChange={e => setForm(f => ({ ...f, followUpDate: e.target.value }))}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Status</label>
+                  <select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as JobStatus }))}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+                    {ALL_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Notes</label>
+                <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+                  placeholder="Any notes about this role…" rows={2}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none" />
+              </div>
+            </div>
+            <div className="flex gap-2 px-6 pb-5">
+              <button onClick={() => setShowAddModal(false)}
+                className="flex-1 rounded-xl border border-border py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors">
+                Cancel
+              </button>
+              <button onClick={saveJob} disabled={!form.jobTitle.trim() || !form.company.trim()}
+                className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors">
+                {editJob ? "Save Changes" : "Save Job"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+// ─── End My Jobs tracker ───────────────────────────────────────────────────────
+
 type NavItem = {
   id: string;
   label: string;
@@ -826,16 +1056,25 @@ export default function CandidateDashboard() {
     { name: "Marks Sattin",    url: "https://www.markssattin.co.uk/",       speciality: "Finance and accounting specialists" },
   ];
 
-  if (["jobs-myjobs", "jobs-boards", "jobs-alerts", "jobs-recruiters", "jobs-resources"].includes(activeNav)) {
+  if (activeNav === "jobs-myjobs") {
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-y-auto">
+          <MyJobsSection onSearchClick={() => setActiveNav("jobs-search")} />
+        </div>
+      </div>
+    );
+  }
+
+  if (["jobs-boards", "jobs-alerts", "jobs-recruiters", "jobs-resources"].includes(activeNav)) {
     const titles: Record<string, string> = {
-      "jobs-myjobs":     "My Jobs",
       "jobs-boards":     "Job Boards",
       "jobs-alerts":     "Alerts",
       "jobs-recruiters": "Recruiters",
       "jobs-resources":  "Resource Centre",
     };
     const descriptions: Record<string, string> = {
-      "jobs-myjobs":     "Save and track job applications you are interested in.",
       "jobs-boards":     "Browse curated job boards relevant to your industry and location.",
       "jobs-alerts":     "Set up alerts so new matching roles land in your inbox.",
       "jobs-recruiters": "Connect with specialist recruiters who can open doors.",
@@ -851,18 +1090,7 @@ export default function CandidateDashboard() {
             <p className="text-sm text-muted-foreground mt-0.5">{descriptions[activeNav]}</p>
           </div>
 
-          {/* ── My Jobs ── */}
-          {activeNav === "jobs-myjobs" && (
-            <div className="rounded-xl border border-border bg-card p-10 text-center space-y-3">
-              <Briefcase className="h-10 w-10 text-muted-foreground/30 mx-auto" />
-              <p className="text-sm font-medium text-foreground">No saved jobs yet</p>
-              <p className="text-xs text-muted-foreground">Jobs you save from Job Search will appear here so you can track your applications.</p>
-              <button onClick={() => setActiveNav("jobs-search")}
-                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors">
-                <Search className="h-3.5 w-3.5" /> Go to Job Search
-              </button>
-            </div>
-          )}
+          {/* ── My Jobs ── rendered separately below ── */}
 
           {/* ── Job Boards ── */}
           {activeNav === "jobs-boards" && (
