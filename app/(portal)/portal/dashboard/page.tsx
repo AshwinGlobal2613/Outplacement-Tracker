@@ -1124,19 +1124,91 @@ export default function CandidateDashboard() {
 
           {/* ── Recruiters ── */}
           {activeNav === "jobs-recruiters" && (
-            <div className="space-y-4">
-              <p className="text-xs text-muted-foreground">Working with the right recruiters can significantly accelerate your search. These are specialist firms active in your area.</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {RECRUITERS.map((r) => (
-                  <a key={r.name} href={r.url} target="_blank" rel="noopener noreferrer"
-                    className="group rounded-xl border border-border bg-card p-5 hover:border-primary/40 transition-colors">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{r.name}</p>
-                      <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-primary transition-colors" />
-                    </div>
-                    <p className="text-xs text-muted-foreground">{r.speciality}</p>
-                  </a>
-                ))}
+            <div className="space-y-5">
+              {/* Intro text */}
+              <div className="space-y-2 text-sm text-muted-foreground leading-relaxed max-w-4xl">
+                <p>Recruiters can be valuable intermediaries during your job search by providing access to opportunities that may not be posted on traditional job boards and insights about your target industry or company. Partnering with a recruiter requires you to invest energy in locating a firm that specialises in your industry and career level. As you conduct research to identify your target recruiters pay close attention to what type of placements they do — permanent or temporary — as well as the industries and career levels that are the focus of their placements. Aligning your goals with the recruiter&apos;s will ensure a productive partnership.</p>
+                <p>The resources below will help you target recruiters for your search. With the MENA Recruiter and Staffing Agency Search function you can easily build a list of target recruiters as you view them in the platform and follow-up later.</p>
+              </div>
+
+              {/* Card 1 — MENA Recruiter Search */}
+              <div className="flex overflow-hidden rounded-2xl border border-border bg-card/60">
+                <div className="flex-1 p-6 space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <Search className="h-5 w-5 text-primary shrink-0" />
+                    <h3 className="text-base font-semibold text-primary">MENA Recruiter and Staffing Agency Search</h3>
+                  </div>
+                  <p className="text-sm text-primary/80 leading-relaxed">
+                    Search our curated directory of executive recruiters and staffing agencies across the Middle East and North Africa region by firm type and industry specialisation to find the right fit for you. Whether you are seeking expertise in placement in finance, technology, construction, oil &amp; gas or one of the many other industries in our list, you will be able to find firm websites as well as recruiter contact information to get started connecting.
+                  </p>
+                  <button
+                    className="mt-1 rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background hover:bg-foreground/80 transition-colors opacity-50 cursor-not-allowed"
+                    disabled
+                  >
+                    Search MENA Recruiters — Coming Soon
+                  </button>
+                </div>
+                <div className="w-48 shrink-0 bg-gradient-to-br from-primary/10 to-primary/5 flex items-center justify-center">
+                  <div className="p-6 text-center space-y-1">
+                    <Network className="h-10 w-10 text-primary/40 mx-auto" />
+                    <p className="text-[10px] text-muted-foreground/50 uppercase tracking-widest">MENA Region</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2 — My Recruiters */}
+              <div className="flex overflow-hidden rounded-2xl border border-border bg-card/60">
+                <div className="flex-1 p-6 space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <Plus className="h-5 w-5 text-primary shrink-0" />
+                    <h3 className="text-base font-semibold text-primary">My Recruiters</h3>
+                  </div>
+                  <p className="text-sm text-primary/80 leading-relaxed">
+                    Create a list of the recruiter contacts you want to target. As you make connections, keep track of the CV version you&apos;ve shared with them along with notes and guidance they have provided to you. Any follow-up dates you add here will automatically populate into your dashboard reminders to help keep you on track.
+                  </p>
+                  <button
+                    className="mt-1 rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background hover:bg-foreground/80 transition-colors opacity-50 cursor-not-allowed"
+                    disabled
+                  >
+                    My Recruiters — Coming Soon
+                  </button>
+                </div>
+                <div className="w-48 shrink-0 bg-gradient-to-br from-primary/10 to-primary/5 flex items-center justify-center">
+                  <div className="p-6 text-center space-y-1">
+                    <Briefcase className="h-10 w-10 text-primary/40 mx-auto" />
+                    <p className="text-[10px] text-muted-foreground/50 uppercase tracking-widest">Track Contacts</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3 — Recruiter Introduction Scripts */}
+              <div className="flex overflow-hidden rounded-2xl border border-border bg-card/60">
+                <div className="flex-1 p-6 space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <MessageSquare className="h-5 w-5 text-primary shrink-0" />
+                    <h3 className="text-base font-semibold text-primary">Recruiter Introduction Scripts</h3>
+                  </div>
+                  <p className="text-sm text-primary/80 leading-relaxed">
+                    A professional introduction is critical to catching a recruiter&apos;s eye when you begin reaching out. Review the sample scripts provided below or use our AI assistant, Vera, to help you create your custom script.
+                  </p>
+                  <div className="flex items-center gap-3 mt-1 flex-wrap">
+                    <button
+                      className="rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background hover:bg-foreground/80 transition-colors opacity-50 cursor-not-allowed"
+                      disabled
+                    >
+                      Create Introduction — Coming Soon
+                    </button>
+                    <button className="text-sm text-primary hover:underline opacity-50 cursor-not-allowed flex items-center gap-1" disabled>
+                      View Sample Scripts <MessageSquare className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className="w-48 shrink-0 bg-gradient-to-br from-primary/10 to-primary/5 flex items-center justify-center">
+                  <div className="p-6 text-center space-y-1">
+                    <FileText className="h-10 w-10 text-primary/40 mx-auto" />
+                    <p className="text-[10px] text-muted-foreground/50 uppercase tracking-widest">Scripts</p>
+                  </div>
+                </div>
               </div>
             </div>
           )}
