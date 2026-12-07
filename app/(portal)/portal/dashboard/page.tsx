@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { OnboardingWizard } from "@/components/portal/onboarding-wizard";
 import { useSession, signOut } from "next-auth/react";
 import {
@@ -8,9 +8,344 @@ import {
   FileText, Network, BookOpen, MessageSquare, CheckCircle2,
   Target, Lightbulb, Sunset, Heart, ChevronRight, ChevronDown,
   Bell, LogOut, Plus, ExternalLink, Search, List, Sparkles,
-  MapPin, Building2, Calendar, Volume2, Zap,
+  MapPin, Building2, Calendar, Volume2, Zap, Filter, Clock,
+  Loader2, AlertCircle, ChevronLeft, Globe, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+// ─── Job Search types ─────────────────────────────────────────────────────────
+type Job = {
+  job_id: string;
+  job_title: string;
+  employer_name: string;
+  employer_logo?: string;
+  job_city?: string;
+  job_country?: string;
+  job_employment_type?: string;
+  job_is_remote?: boolean;
+  job_posted_at_datetime_utc?: string;
+  job_description?: string;
+  job_apply_link?: string;
+  job_min_salary?: number;
+  job_max_salary?: number;
+  job_salary_currency?: string;
+  job_salary_period?: string;
+};
+
+function timeAgo(dateStr?: string): string {
+  if (!dateStr) return "";
+  const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
+  return new Date(dateStr).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+function employerInitial(name: string) {
+  return name ? name[0].toUpperCase() : "?";
+}
+
+const EMPLOYER_COLORS = [
+  "bg-violet-600","bg-blue-600","bg-emerald-600","bg-rose-600",
+  "bg-amber-600","bg-cyan-600","bg-fuchsia-600","bg-indigo-600",
+];
+function employerColor(name: string) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h);
+  return EMPLOYER_COLORS[Math.abs(h) % EMPLOYER_COLORS.length];
+}
+
+function JobSearchSection({ defaultKeyword, defaultLocation }: { defaultKeyword: string; defaultLocation: string }) {
+  const [keyword, setKeyword] = useState(defaultKeyword);
+  const [location, setLocation] = useState(defaultLocation);
+  const [datePosted, setDatePosted] = useState("all");
+  const [empType, setEmpType] = useState("");
+  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [page, setPage] = useState(1);
+
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [hasSearched, setHasSearched] = useState(false);
+  const [selected, setSelected] = useState<Job | null>(null);
+  const [totalPages, setTotalPages] = useState(1);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const search = useCallback(async (kw: string, loc: string, dp: string, et: string, ro: boolean, pg: number) => {
+    if (!kw.trim()) return;
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
+    setLoading(true);
+    setError("");
+    setHasSearched(true);
+    try {
+      const params = new URLSearchParams({
+        query: kw,
+        location: loc,
+        date_posted: dp,
+        employment_types: et,
+        remote_jobs_only: ro ? "true" : "false",
+        page: String(pg),
+      });
+      const res = await fetch(`/api/portal/jobs/search?${params.toString()}`, {
+        signal: abortRef.current.signal,
+      });
+      if (!res.ok) { setError("Search failed. Please try again."); return; }
+      const data = await res.json();
+      setJobs(data.data ?? []);
+      setTotalPages(data.num_pages ?? 1);
+      setSelected(null);
+    } catch (e: unknown) {
+      if ((e as Error).name !== "AbortError") setError("Search failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  function handleSearch(e?: React.FormEvent) {
+    e?.preventDefault();
+    setPage(1);
+    search(keyword, location, datePosted, empType, remoteOnly, 1);
+  }
+
+  function goPage(p: number) {
+    setPage(p);
+    search(keyword, location, datePosted, empType, remoteOnly, p);
+  }
+
+  // Auto-search on mount if we have a default keyword
+  useEffect(() => {
+    if (defaultKeyword) search(defaultKeyword, defaultLocation, "all", "", false, 1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="p-6 space-y-5">
+      {/* Header */}
+      <div>
+        <h1 className="text-xl font-bold text-foreground">Job Search</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">Search live jobs from LinkedIn, Indeed, Glassdoor and 50+ boards.</p>
+      </div>
+
+      {/* Search bar */}
+      <form onSubmit={handleSearch} className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="Job title, keyword, or company"
+            className="w-full rounded-xl border border-border bg-card pl-9 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+        </div>
+        <div className="relative w-56">
+          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            placeholder="City or country"
+            className="w-full rounded-xl border border-border bg-card pl-9 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={loading || !keyword.trim()}
+          className="shrink-0 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+        >
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Search"}
+        </button>
+      </form>
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Filter className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+        <select value={datePosted} onChange={(e) => setDatePosted(e.target.value)}
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary">
+          <option value="all">Any time</option>
+          <option value="today">Today</option>
+          <option value="3days">Last 3 days</option>
+          <option value="week">Last week</option>
+          <option value="month">Last month</option>
+        </select>
+        <select value={empType} onChange={(e) => setEmpType(e.target.value)}
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary">
+          <option value="">All types</option>
+          <option value="FULLTIME">Full-time</option>
+          <option value="PARTTIME">Part-time</option>
+          <option value="CONTRACTOR">Contract</option>
+          <option value="INTERN">Internship</option>
+        </select>
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+          <input type="checkbox" checked={remoteOnly} onChange={(e) => setRemoteOnly(e.target.checked)}
+            className="rounded border-border accent-primary" />
+          Remote only
+        </label>
+        {hasSearched && (
+          <button onClick={() => { setKeyword(""); setLocation(""); setDatePosted("all"); setEmpType(""); setRemoteOnly(false); setJobs([]); setHasSearched(false); setSelected(null); }}
+            className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
+            <X className="h-3 w-3" /> Clear
+          </button>
+        )}
+      </div>
+
+      {/* Error */}
+      {error && (
+        <div className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+        </div>
+      )}
+
+      {/* Loading skeleton */}
+      {loading && (
+        <div className="space-y-3">
+          {[1,2,3,4,5].map((i) => (
+            <div key={i} className="rounded-xl border border-border bg-card p-4 animate-pulse">
+              <div className="flex gap-3">
+                <div className="h-10 w-10 rounded-lg bg-muted shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-2/3 rounded bg-muted" />
+                  <div className="h-3 w-1/3 rounded bg-muted" />
+                  <div className="h-3 w-1/4 rounded bg-muted" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Results */}
+      {!loading && hasSearched && (
+        <>
+          {jobs.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card p-10 text-center">
+              <p className="text-sm text-muted-foreground">No jobs found. Try different keywords or filters.</p>
+            </div>
+          ) : (
+            <div className={cn("grid gap-4", selected ? "grid-cols-[1fr_1.4fr]" : "grid-cols-1")}>
+              {/* List */}
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground px-1">{jobs.length} result{jobs.length !== 1 ? "s" : ""} · page {page}</p>
+                {jobs.map((job) => (
+                  <button key={job.job_id} onClick={() => setSelected(job)}
+                    className={cn(
+                      "w-full text-left rounded-xl border bg-card p-4 transition-colors hover:border-primary/40",
+                      selected?.job_id === job.job_id ? "border-primary ring-1 ring-primary" : "border-border"
+                    )}>
+                    <div className="flex gap-3 items-start">
+                      {job.employer_logo ? (
+                        <img src={job.employer_logo} alt={job.employer_name} className="h-10 w-10 rounded-lg object-contain bg-white shrink-0" />
+                      ) : (
+                        <div className={cn("h-10 w-10 rounded-lg flex items-center justify-center text-white font-bold text-sm shrink-0", employerColor(job.employer_name))}>
+                          {employerInitial(job.employer_name)}
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] font-semibold text-foreground leading-snug truncate">{job.job_title}</p>
+                        <p className="text-xs text-muted-foreground truncate">{job.employer_name}</p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
+                          {(job.job_city || job.job_country) && (
+                            <span className="text-[11px] text-muted-foreground flex items-center gap-0.5">
+                              <MapPin className="h-3 w-3" />
+                              {[job.job_city, job.job_country].filter(Boolean).join(", ")}
+                            </span>
+                          )}
+                          {job.job_is_remote && <span className="text-[10px] rounded-full bg-emerald-500/15 text-emerald-400 px-2 py-0.5 font-medium">Remote</span>}
+                          {job.job_employment_type && <span className="text-[10px] rounded-full bg-primary/10 text-primary px-2 py-0.5 font-medium">{job.job_employment_type}</span>}
+                          {job.job_posted_at_datetime_utc && (
+                            <span className="text-[11px] text-muted-foreground/70 flex items-center gap-0.5 ml-auto">
+                              <Clock className="h-3 w-3" />{timeAgo(job.job_posted_at_datetime_utc)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+
+                {/* Pagination */}
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-center gap-2 pt-2">
+                    <button onClick={() => goPage(page - 1)} disabled={page <= 1}
+                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors">
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span className="text-xs text-muted-foreground">Page {page} of {totalPages}</span>
+                    <button onClick={() => goPage(page + 1)} disabled={page >= totalPages}
+                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors">
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Detail panel */}
+              {selected && (
+                <div className="rounded-xl border border-border bg-card overflow-hidden flex flex-col sticky top-0 max-h-[calc(100vh-180px)]">
+                  <div className="p-5 border-b border-border flex items-start gap-3">
+                    {selected.employer_logo ? (
+                      <img src={selected.employer_logo} alt={selected.employer_name} className="h-12 w-12 rounded-lg object-contain bg-white shrink-0" />
+                    ) : (
+                      <div className={cn("h-12 w-12 rounded-lg flex items-center justify-center text-white font-bold shrink-0", employerColor(selected.employer_name))}>
+                        {employerInitial(selected.employer_name)}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <h2 className="font-semibold text-foreground leading-snug">{selected.job_title}</h2>
+                      <p className="text-sm text-muted-foreground">{selected.employer_name}</p>
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
+                        {(selected.job_city || selected.job_country) && (
+                          <span className="text-xs text-muted-foreground flex items-center gap-0.5">
+                            <MapPin className="h-3 w-3" />{[selected.job_city, selected.job_country].filter(Boolean).join(", ")}
+                          </span>
+                        )}
+                        {selected.job_is_remote && <span className="text-[11px] rounded-full bg-emerald-500/15 text-emerald-400 px-2 py-0.5 font-medium">Remote</span>}
+                        {selected.job_employment_type && <span className="text-[11px] rounded-full bg-primary/10 text-primary px-2 py-0.5 font-medium">{selected.job_employment_type}</span>}
+                      </div>
+                      {(selected.job_min_salary || selected.job_max_salary) && (
+                        <p className="text-xs text-emerald-400 mt-1 font-medium">
+                          {selected.job_salary_currency ?? ""} {selected.job_min_salary?.toLocaleString()} – {selected.job_max_salary?.toLocaleString()} {selected.job_salary_period ?? ""}
+                        </p>
+                      )}
+                    </div>
+                    <button onClick={() => setSelected(null)} className="shrink-0 p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="flex gap-2 p-4 border-b border-border">
+                    {selected.job_apply_link && (
+                      <a href={selected.job_apply_link} target="_blank" rel="noopener noreferrer"
+                        className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors">
+                        Apply Now <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                    <a href={`https://www.google.com/search?q=${encodeURIComponent(selected.job_title + " " + selected.employer_name)}`} target="_blank" rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors">
+                      <Globe className="h-3.5 w-3.5" /> Research
+                    </a>
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Job Description</h3>
+                    <p className="text-sm text-foreground leading-relaxed whitespace-pre-line">{selected.job_description ?? "No description available."}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Empty state before search */}
+      {!loading && !hasSearched && (
+        <div className="rounded-xl border border-border bg-card p-12 text-center space-y-3">
+          <Search className="h-10 w-10 text-muted-foreground/30 mx-auto" />
+          <p className="text-sm font-medium text-foreground">Search for your next opportunity</p>
+          <p className="text-xs text-muted-foreground">Enter a job title or keyword above to search live listings from LinkedIn, Indeed, Glassdoor and 50+ job boards.</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 type NavItem = {
   id: string;
@@ -448,6 +783,17 @@ export default function CandidateDashboard() {
         candidateId={candidateKey}
         onComplete={handleOnboardingComplete}
       />
+    );
+  }
+
+  if (activeNav === "jobs-search") {
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-y-auto">
+          <JobSearchSection defaultKeyword={onboardingData?.jobTitle || ""} defaultLocation={onboardingData?.location || ""} />
+        </div>
+      </div>
     );
   }
 
