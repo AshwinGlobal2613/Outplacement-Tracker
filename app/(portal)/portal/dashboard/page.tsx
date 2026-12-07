@@ -962,6 +962,13 @@ function Sidebar({ activeId, onSelect, goalLabel }: { activeId: string; onSelect
 export default function CandidateDashboard() {
   const { data: session } = useSession();
   const [activeNav, setActiveNav] = useState("dashboard");
+  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
+  const [dontShowAgain, setDontShowAgain] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("altius-tpw-accepted") === "true";
+    }
+    return false;
+  });
 
   const fullName = session?.user?.name || "there";
   const firstName = fullName.split(" ")[0];
@@ -1082,6 +1089,7 @@ export default function CandidateDashboard() {
     };
 
     return (
+      <>
       <div className="flex h-full overflow-hidden">
         <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
@@ -1096,14 +1104,23 @@ export default function CandidateDashboard() {
           {activeNav === "jobs-boards" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {JOB_BOARDS.map((board) => (
-                <a key={board.name} href={board.url} target="_blank" rel="noopener noreferrer"
-                  className="group rounded-xl border border-border bg-card p-5 hover:border-primary/40 transition-colors space-y-1.5">
+                <button
+                  key={board.name}
+                  onClick={() => {
+                    if (dontShowAgain) {
+                      window.open(board.url, "_blank", "noopener,noreferrer");
+                    } else {
+                      setPendingUrl(board.url);
+                    }
+                  }}
+                  className="group rounded-xl border border-border bg-card p-5 hover:border-primary/40 transition-colors space-y-1.5 text-left w-full"
+                >
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{board.name}</p>
                     <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-primary transition-colors" />
                   </div>
                   <p className="text-xs text-muted-foreground leading-snug">{board.desc}</p>
-                </a>
+                </button>
               ))}
             </div>
           )}
@@ -1187,6 +1204,70 @@ export default function CandidateDashboard() {
           )}
         </div>
       </div>
+
+      {/* ── Third-Party Disclaimer Modal ── */}
+      {pendingUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setPendingUrl(null)} />
+          <div className="relative z-10 w-full max-w-lg rounded-2xl border border-border bg-card shadow-2xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <h2 className="text-base font-semibold text-foreground">Links to Third-Party Websites</h2>
+              <button
+                onClick={() => setPendingUrl(null)}
+                className="shrink-0 rounded-lg p-1 text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs text-muted-foreground leading-relaxed">
+              <p className="font-medium text-foreground/80">
+                Please be aware that you are about to leave the Altius platform and be directed to a third-party website. Global Management Consultants has no control over the accuracy, legality, reliability, content, privacy practices or security of third-party websites. Links to third-party websites are provided for convenience only and do not constitute our endorsement of such websites.
+              </p>
+              <p>
+                If you decide to access any third-party website from the Altius platform, you agree that you do so at your own risk and that Global Management Consultants is not responsible or liable for the consequences of your interactions with that website. We encourage you to familiarise yourself with the privacy and security practices of any linked third-party websites before providing any personal data.
+              </p>
+            </div>
+            <p className="text-sm font-medium text-foreground">Do you wish to continue?</p>
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dontShowAgain}
+                onChange={(e) => {
+                  setDontShowAgain(e.target.checked);
+                  if (e.target.checked) {
+                    localStorage.setItem("altius-tpw-accepted", "true");
+                  } else {
+                    localStorage.removeItem("altius-tpw-accepted");
+                  }
+                }}
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-primary cursor-pointer"
+              />
+              <span className="text-xs text-muted-foreground leading-relaxed">
+                Check this box if you understand and accept the risks of linking to third-party websites and do not want to see this notice again.
+              </span>
+            </label>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                onClick={() => {
+                  window.open(pendingUrl, "_blank", "noopener,noreferrer");
+                  setPendingUrl(null);
+                }}
+                className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                YES
+              </button>
+              <button
+                onClick={() => setPendingUrl(null)}
+                className="rounded-xl border border-border bg-card px-5 py-2 text-sm font-semibold text-foreground hover:bg-sidebar-accent transition-colors"
+              >
+                NO
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      </>
     );
   }
   // ── End Jobs sub-sections ───────────────────────────────────────────────────
