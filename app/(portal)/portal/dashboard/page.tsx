@@ -797,6 +797,172 @@ export default function CandidateDashboard() {
     );
   }
 
+  // ── Jobs sub-sections ──────────────────────────────────────────────────────
+  const JOB_BOARDS = [
+    { name: "LinkedIn Jobs",    url: "https://www.linkedin.com/jobs/",          desc: "The world's largest professional network job board." },
+    { name: "Indeed",           url: "https://www.indeed.com/",                 desc: "Search millions of jobs from thousands of company websites." },
+    { name: "Glassdoor",        url: "https://www.glassdoor.com/Job/",          desc: "Find jobs with salary transparency and company reviews." },
+    { name: "Reed",             url: "https://www.reed.co.uk/",                 desc: "UK's largest job site with 250,000+ live vacancies." },
+    { name: "Totaljobs",        url: "https://www.totaljobs.com/",              desc: "One of the UK's leading job boards." },
+    { name: "CV-Library",       url: "https://www.cv-library.co.uk/",           desc: "UK job board with millions of registered candidates." },
+    { name: "Bayt",             url: "https://www.bayt.com/",                   desc: "The Middle East's leading job site." },
+    { name: "GulfTalent",       url: "https://www.gulftalent.com/",             desc: "Premier job site for professionals in the Gulf region." },
+    { name: "Naukri Gulf",      url: "https://www.naukrigulf.com/",             desc: "Largest Gulf-focused job board with 50,000+ vacancies." },
+    { name: "eFinancialCareers",url: "https://www.efinancialcareers.com/",      desc: "Global financial services job board." },
+    { name: "Jobsite",          url: "https://www.jobsite.co.uk/",              desc: "UK job board covering all industries." },
+    { name: "CWJobs",           url: "https://www.cwjobs.co.uk/",               desc: "UK's leading tech and IT job board." },
+  ];
+
+  const RECRUITERS = [
+    { name: "Michael Page",    url: "https://www.michaelpage.com/",         speciality: "Executive & professional recruitment, all sectors" },
+    { name: "Robert Half",     url: "https://www.roberthalf.com/",          speciality: "Finance, tech, legal, HR, and marketing" },
+    { name: "Hays",            url: "https://www.hays.com/",                speciality: "Global specialist recruitment across 20+ sectors" },
+    { name: "Spencer Stuart",  url: "https://www.spencerstuart.com/",       speciality: "C-suite and board-level executive search" },
+    { name: "Korn Ferry",      url: "https://www.kornferry.com/",           speciality: "Executive search and leadership consulting" },
+    { name: "Egon Zehnder",    url: "https://www.egonzehnder.com/",         speciality: "Senior executive and board-level search" },
+    { name: "Bayt Recruiter",  url: "https://www.bayt.com/",                speciality: "MENA region specialist roles" },
+    { name: "Gulf Recruiter",  url: "https://www.gulftalent.com/",          speciality: "GCC and Middle East professional placements" },
+    { name: "Antal International", url: "https://www.antal.com/",           speciality: "Mid to senior-level roles, global network" },
+    { name: "Marks Sattin",    url: "https://www.markssattin.co.uk/",       speciality: "Finance and accounting specialists" },
+  ];
+
+  if (["jobs-myjobs", "jobs-boards", "jobs-alerts", "jobs-recruiters", "jobs-resources"].includes(activeNav)) {
+    const titles: Record<string, string> = {
+      "jobs-myjobs":     "My Jobs",
+      "jobs-boards":     "Job Boards",
+      "jobs-alerts":     "Alerts",
+      "jobs-recruiters": "Recruiters",
+      "jobs-resources":  "Resource Centre",
+    };
+    const descriptions: Record<string, string> = {
+      "jobs-myjobs":     "Save and track job applications you are interested in.",
+      "jobs-boards":     "Browse curated job boards relevant to your industry and location.",
+      "jobs-alerts":     "Set up alerts so new matching roles land in your inbox.",
+      "jobs-recruiters": "Connect with specialist recruiters who can open doors.",
+      "jobs-resources":  "Templates, guides, and tools to support your job search.",
+    };
+
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div>
+            <h1 className="text-xl font-bold text-foreground">{titles[activeNav]}</h1>
+            <p className="text-sm text-muted-foreground mt-0.5">{descriptions[activeNav]}</p>
+          </div>
+
+          {/* ── My Jobs ── */}
+          {activeNav === "jobs-myjobs" && (
+            <div className="rounded-xl border border-border bg-card p-10 text-center space-y-3">
+              <Briefcase className="h-10 w-10 text-muted-foreground/30 mx-auto" />
+              <p className="text-sm font-medium text-foreground">No saved jobs yet</p>
+              <p className="text-xs text-muted-foreground">Jobs you save from Job Search will appear here so you can track your applications.</p>
+              <button onClick={() => setActiveNav("jobs-search")}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors">
+                <Search className="h-3.5 w-3.5" /> Go to Job Search
+              </button>
+            </div>
+          )}
+
+          {/* ── Job Boards ── */}
+          {activeNav === "jobs-boards" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {JOB_BOARDS.map((board) => (
+                <a key={board.name} href={board.url} target="_blank" rel="noopener noreferrer"
+                  className="group rounded-xl border border-border bg-card p-5 hover:border-primary/40 transition-colors space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{board.name}</p>
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-primary transition-colors" />
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-snug">{board.desc}</p>
+                </a>
+              ))}
+            </div>
+          )}
+
+          {/* ── Alerts ── */}
+          {activeNav === "jobs-alerts" && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-border bg-card p-6 space-y-4">
+                <h2 className="text-sm font-semibold text-foreground">Create a Job Alert</h2>
+                <p className="text-xs text-muted-foreground">Get notified when new jobs matching your criteria are posted.</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <input placeholder="Job title or keyword"
+                      defaultValue={onboardingData?.jobTitle || ""}
+                      className="w-full rounded-xl border border-border bg-background pl-9 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
+                  </div>
+                  <div className="relative">
+                    <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <input placeholder="Location"
+                      defaultValue={onboardingData?.location || ""}
+                      className="w-full rounded-xl border border-border bg-background pl-9 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
+                  </div>
+                </div>
+                <select className="rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary">
+                  <option>Daily alerts</option>
+                  <option>Weekly alerts</option>
+                </select>
+                <div className="pt-1">
+                  <button className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors opacity-60 cursor-not-allowed" disabled>
+                    Create Alert — Coming Soon
+                  </button>
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-card p-10 text-center">
+                <p className="text-sm text-muted-foreground">No active alerts yet. Create one above to get started.</p>
+              </div>
+            </div>
+          )}
+
+          {/* ── Recruiters ── */}
+          {activeNav === "jobs-recruiters" && (
+            <div className="space-y-4">
+              <p className="text-xs text-muted-foreground">Working with the right recruiters can significantly accelerate your search. These are specialist firms active in your area.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {RECRUITERS.map((r) => (
+                  <a key={r.name} href={r.url} target="_blank" rel="noopener noreferrer"
+                    className="group rounded-xl border border-border bg-card p-5 hover:border-primary/40 transition-colors">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{r.name}</p>
+                      <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-primary transition-colors" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">{r.speciality}</p>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ── Resource Centre ── */}
+          {activeNav === "jobs-resources" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {[
+                { title: "CV Writing Guide",             desc: "Step-by-step guide to writing a CV that gets interviews.",        icon: "📄" },
+                { title: "Cover Letter Templates",       desc: "Customisable templates for different industries and seniority levels.", icon: "✉️" },
+                { title: "LinkedIn Optimisation",        desc: "How to make your LinkedIn profile stand out to recruiters.",       icon: "🔗" },
+                { title: "Job Application Tracker",      desc: "Template to manage and track all your applications in one place.", icon: "📊" },
+                { title: "Salary Research Guide",        desc: "How to research market rates and negotiate your package.",         icon: "💷" },
+                { title: "Networking Email Templates",   desc: "Scripts for reaching out to contacts and recruiters.",             icon: "🤝" },
+              ].map((item) => (
+                <div key={item.title} className="rounded-xl border border-border bg-card p-5 space-y-2">
+                  <div className="text-2xl">{item.icon}</div>
+                  <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                  <p className="text-xs text-muted-foreground leading-snug">{item.desc}</p>
+                  <button className="mt-1 text-xs text-primary hover:underline opacity-50 cursor-not-allowed" disabled>
+                    Download — Coming Soon
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+  // ── End Jobs sub-sections ───────────────────────────────────────────────────
+
   if (activeNav === "orientation-welcome") {
     return (
       <div className="flex h-full overflow-hidden">
