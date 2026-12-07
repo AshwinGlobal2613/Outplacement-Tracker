@@ -598,7 +598,6 @@ const NAV_ITEMS: NavItem[] = [
       { id: "jobs-search",      label: "Job Search" },
       { id: "jobs-myjobs",      label: "My Jobs" },
       { id: "jobs-boards",      label: "Job Boards" },
-      { id: "jobs-alerts",      label: "Alerts" },
       { id: "jobs-recruiters",  label: "Recruiters" },
       { id: "jobs-resources",   label: "Resource Centre" },
     ] },
@@ -1074,16 +1073,14 @@ export default function CandidateDashboard() {
     );
   }
 
-  if (["jobs-boards", "jobs-alerts", "jobs-recruiters", "jobs-resources"].includes(activeNav)) {
+  if (["jobs-boards", "jobs-recruiters", "jobs-resources"].includes(activeNav)) {
     const titles: Record<string, string> = {
       "jobs-boards":     "Job Boards",
-      "jobs-alerts":     "Alerts",
       "jobs-recruiters": "Recruiters",
       "jobs-resources":  "Resource Centre",
     };
     const descriptions: Record<string, string> = {
       "jobs-boards":     "Browse curated job boards relevant to your industry and location.",
-      "jobs-alerts":     "Set up alerts so new matching roles land in your inbox.",
       "jobs-recruiters": "Connect with specialist recruiters who can open doors.",
       "jobs-resources":  "Templates, guides, and tools to support your job search.",
     };
@@ -1122,42 +1119,6 @@ export default function CandidateDashboard() {
                   <p className="text-xs text-muted-foreground leading-snug">{board.desc}</p>
                 </button>
               ))}
-            </div>
-          )}
-
-          {/* ── Alerts ── */}
-          {activeNav === "jobs-alerts" && (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-border bg-card p-6 space-y-4">
-                <h2 className="text-sm font-semibold text-foreground">Create a Job Alert</h2>
-                <p className="text-xs text-muted-foreground">Get notified when new jobs matching your criteria are posted.</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <input placeholder="Job title or keyword"
-                      defaultValue={onboardingData?.jobTitle || ""}
-                      className="w-full rounded-xl border border-border bg-background pl-9 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
-                  </div>
-                  <div className="relative">
-                    <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <input placeholder="Location"
-                      defaultValue={onboardingData?.location || ""}
-                      className="w-full rounded-xl border border-border bg-background pl-9 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
-                  </div>
-                </div>
-                <select className="rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary">
-                  <option>Daily alerts</option>
-                  <option>Weekly alerts</option>
-                </select>
-                <div className="pt-1">
-                  <button className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors opacity-60 cursor-not-allowed" disabled>
-                    Create Alert — Coming Soon
-                  </button>
-                </div>
-              </div>
-              <div className="rounded-xl border border-border bg-card p-10 text-center">
-                <p className="text-sm text-muted-foreground">No active alerts yet. Create one above to get started.</p>
-              </div>
             </div>
           )}
 
