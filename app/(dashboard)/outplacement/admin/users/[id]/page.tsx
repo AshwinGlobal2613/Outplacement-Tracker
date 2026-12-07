@@ -537,7 +537,6 @@ export default function TeamMemberProfilePage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: "Total Sessions Delivered", value: totalSessions !== null ? String(totalSessions) : "—" },
-          { label: "Last Active", value: "Today" },
         ].map((s) => (
           <div key={s.label} className="rounded-xl border border-border bg-card px-5 py-4">
             <p className="text-xs font-medium text-muted-foreground">{s.label}</p>
