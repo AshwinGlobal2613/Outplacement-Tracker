@@ -1309,6 +1309,79 @@ export default function CandidateDashboard() {
   }
   // ── End Jobs sub-sections ───────────────────────────────────────────────────
 
+  if (activeNav === "skills-assessments") {
+    const assessments = [
+      {
+        id: "preferences",
+        title: "Personal Preferences",
+        desc: "This interactive assessment will analyse your values, interests and personality to identify career paths, industries, and work environments that may be a good fit for your personal preferences.",
+        btnLabel: "Start Personal Preferences",
+        accentLabel: "Preferences",
+        Icon: Heart,
+      },
+      {
+        id: "temperament",
+        title: "Temperament Assessment",
+        desc: "Your temperament identifies your natural approach to life and the conditions in which you are most comfortable. Understanding your temperament as well as the traits and qualities that come with it will serve you well in all aspects of your career.",
+        btnLabel: "Start Temperament",
+        accentLabel: "Temperament",
+        Icon: Sparkles,
+      },
+      {
+        id: "values",
+        title: "Values Assessment",
+        desc: "Your values shape the environments where you excel and the kinds of people you enjoy being around. Assess your top values and keep these in mind as you evaluate corporate culture and leadership at target organisations.",
+        btnLabel: "Start Values",
+        accentLabel: "Values",
+        Icon: Target,
+      },
+    ];
+
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-y-auto p-6 max-w-4xl space-y-6">
+
+          {/* Header */}
+          <div className="space-y-2">
+            <h1 className="text-xl font-light text-foreground">
+              Identify Your <span className="font-bold">Personal Preferences</span>
+            </h1>
+            <p className="text-sm text-muted-foreground leading-relaxed max-w-3xl">
+              Your personality, interests, temperament, and values all affect your career preferences. Use the assessments below to identify the preferences that are inherent to who you are and learn ways to apply them to your career choices.
+            </p>
+          </div>
+
+          {/* Assessment cards */}
+          {assessments.map(({ id, title, desc, btnLabel, accentLabel, Icon }) => (
+            <div key={id} className="flex overflow-hidden rounded-2xl border border-border bg-primary/5">
+              <div className="flex-1 p-6 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <Icon className="h-5 w-5 text-primary shrink-0" />
+                  <h3 className="text-base font-semibold text-primary">{title}</h3>
+                </div>
+                <p className="text-sm text-primary/80 leading-relaxed">{desc}</p>
+                <button
+                  className="mt-1 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors opacity-50 cursor-not-allowed"
+                  disabled
+                >
+                  {btnLabel} — Coming Soon
+                </button>
+              </div>
+              <div className="w-52 shrink-0 bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center rounded-r-2xl">
+                <div className="p-6 text-center space-y-2">
+                  <Icon className="h-12 w-12 text-primary/30 mx-auto" />
+                  <p className="text-[10px] text-muted-foreground/50 uppercase tracking-widest">{accentLabel}</p>
+                </div>
+              </div>
+            </div>
+          ))}
+
+        </div>
+      </div>
+    );
+  }
+
   if (activeNav === "skills-inventory") {
     return (
       <div className="flex h-full overflow-hidden">
