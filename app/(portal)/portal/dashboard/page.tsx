@@ -602,7 +602,11 @@ const NAV_ITEMS: NavItem[] = [
       { id: "jobs-resources",   label: "Resource Centre" },
     ] },
   { id: "skills",            label: "Skills & Assessments", Icon: GraduationCap,
-    children: [{ id: "skills-assessments", label: "My Assessments" }] },
+    children: [
+      { id: "skills-inventory",    label: "Skills Inventory" },
+      { id: "skills-assessments",  label: "Personal Assessments" },
+      { id: "skills-resources",    label: "Resource Centre" },
+    ] },
   { id: "personal-brand",   label: "Personal Brand",        Icon: UserCircle,
     children: [{ id: "brand-linkedin", label: "LinkedIn Profile" }] },
   { id: "cv",               label: "CV",                    Icon: FileText,
