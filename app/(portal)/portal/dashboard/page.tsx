@@ -1309,6 +1309,70 @@ export default function CandidateDashboard() {
   }
   // ── End Jobs sub-sections ───────────────────────────────────────────────────
 
+  if (activeNav === "skills-inventory") {
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-y-auto p-6 max-w-4xl space-y-8">
+
+          {/* ── Section 1: Map Your Skills Inventory ── */}
+          <div className="space-y-3">
+            <h1 className="text-xl font-light text-foreground">
+              Map Your <span className="font-bold">Skills Inventory</span>
+            </h1>
+            <p className="text-sm text-muted-foreground leading-relaxed max-w-3xl">
+              Understanding your current skills inventory and identifying opportunities for growth are critical to your career search success. Use the Skills Gap Exercise to evaluate where you are today and create a plan to enhance your skills in the future.
+            </p>
+            <button
+              className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors opacity-50 cursor-not-allowed"
+              disabled
+            >
+              Start the Skills Gaps Assessment — Coming Soon
+            </button>
+          </div>
+
+          <div className="border-t border-border" />
+
+          {/* ── Section 2: Complete Skills Assessments ── */}
+          <div className="space-y-3">
+            <h2 className="text-xl font-light text-foreground">
+              Complete <span className="font-bold">Skills Assessments</span>
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed max-w-3xl">
+              Remember your skills inventory encompasses both hard and soft skills — be sure to assess both! With your key strengths in mind you can craft a compelling pitch, tailor your CV to highlight your skills, and prepare engaging stories for your interviews.
+            </p>
+          </div>
+
+          {/* ── Skills Gap Assessment Card ── */}
+          <div className="flex overflow-hidden rounded-2xl border border-border bg-primary/5">
+            <div className="flex-1 p-6 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <Lightbulb className="h-5 w-5 text-primary shrink-0" />
+                <h3 className="text-base font-semibold text-primary">Skills Gap Assessment</h3>
+              </div>
+              <p className="text-sm text-primary/80 leading-relaxed">
+                This assessment will help you identify and rank your professional skills so that you can compare your skills to any career.
+              </p>
+              <button
+                className="mt-1 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors opacity-50 cursor-not-allowed"
+                disabled
+              >
+                Start Skills Gap — Coming Soon
+              </button>
+            </div>
+            <div className="w-52 shrink-0 bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center rounded-r-2xl">
+              <div className="p-6 text-center space-y-2">
+                <Target className="h-12 w-12 text-primary/30 mx-auto" />
+                <p className="text-[10px] text-muted-foreground/50 uppercase tracking-widest">Skills Analysis</p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    );
+  }
+
   if (activeNav === "orientation-welcome") {
     return (
       <div className="flex h-full overflow-hidden">
