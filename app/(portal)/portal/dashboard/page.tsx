@@ -1064,6 +1064,37 @@ export default function CandidateDashboard() {
   const goalLabel = onboardingData?.goal ? (GOAL_LABELS[onboardingData.goal] ?? onboardingData.goal) : "landing a similar job";
   const candidateGoal = goalLabel;
 
+  // ── Vera chat state ──────────────────────────────────────────────
+  const [veraMessages, setVeraMessages] = useState<Array<{role: "user"|"assistant"; content: string}>>([]);
+  const [veraInput, setVeraInput] = useState("");
+  const [veraLoading, setVeraLoading] = useState(false);
+  const [completedTasks, setCompletedTasks] = useState<Set<string>>(new Set());
+  const [skippedTasks, setSkippedTasks] = useState<Set<string>>(new Set());
+
+  async function sendVeraMessage(text: string) {
+    if (!text.trim() || veraLoading) return;
+    const userMsg: { role: "user" | "assistant"; content: string } = { role: "user", content: text.trim() };
+    setVeraMessages(prev => [...prev, userMsg]);
+    setVeraInput("");
+    setVeraLoading(true);
+    try {
+      const context = onboardingData
+        ? `Candidate goal: ${goalLabel}. Target role: ${onboardingData.jobTitle || "not specified"}. Location: ${onboardingData.location || "not specified"}.`
+        : undefined;
+      const res = await fetch("/api/portal/vera/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [...veraMessages, userMsg], candidateContext: context }),
+      });
+      const data = await res.json();
+      setVeraMessages(prev => [...prev, { role: "assistant" as const, content: data.reply ?? "I'm sorry, I couldn't respond right now." }]);
+    } catch {
+      setVeraMessages(prev => [...prev, { role: "assistant" as const, content: "I'm having trouble connecting right now. Please try again shortly." }]);
+    } finally {
+      setVeraLoading(false);
+    }
+  }
+
   // Show onboarding wizard overlay for new candidates
   if (showOnboarding && candidateKey) {
     return (
@@ -1502,6 +1533,523 @@ export default function CandidateDashboard() {
         <div className="flex-1 overflow-y-auto">
           <div className="p-6">
             <WelcomeMessage fullName={fullName} goal={candidateGoal} bio={onboardingData?.bio} jobTitle={onboardingData?.jobTitle} location={onboardingData?.location} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // ── ACTION PLAN ───────────────────────────────────────────────
+  // ═══════════════════════════════════════════════════════════════
+  if (activeNav === "orientation-action") {
+    const phases = [
+      { label: "Day 1", color: "emerald" as const, tasks: [
+        { id: "a1", title: "Review Your Welcome Message", desc: "Read through your personalised welcome and understand how Altius will support your transition.", type: "Reading" },
+        { id: "a2", title: "Set Up Your Candidate Profile", desc: "Add your photo, contact details, and key career history to your candidate profile.", type: "Exercise" },
+        { id: "a3", title: "Meet Vera — Your AI Career Coach", desc: "Introduce yourself to Vera and ask her anything about your career transition.", type: "Tool" },
+        { id: "a4", title: "Explore the Platform", desc: "Take a quick tour of the sections most relevant to your transition goal.", type: "Reading" },
+        { id: "a5", title: "Confirm Your Transition Goal", desc: "Review and confirm your primary goal and desired timeline.", type: "Exercise" },
+      ]},
+      { label: "Week 1", color: "blue" as const, tasks: [
+        { id: "b1", title: "Complete Your Skills Inventory", desc: "Map your hard and soft skills to identify your strengths and development areas.", type: "Exercise" },
+        { id: "b2", title: `Research Target Roles${onboardingData?.jobTitle ? ` — ${onboardingData.jobTitle}` : ""}`, desc: "Explore job descriptions for your target role and note recurring requirements.", type: "Tool" },
+        { id: "b3", title: "Draft or Update Your CV", desc: "Begin the CV development process using our structured CV builder.", type: "Exercise" },
+        { id: "b4", title: "Build Your Target Company List", desc: "Identify 10–15 target employers in your industry and region.", type: "Exercise" },
+        { id: "b5", title: "Complete a Personal Assessment", desc: "Take one personal assessment to deepen your self-awareness.", type: "Tool" },
+      ]},
+      { label: "Week 2", color: "violet" as const, tasks: [
+        { id: "c1", title: "Optimise Your LinkedIn Profile", desc: "Apply our personal branding guide to make your LinkedIn profile stand out to recruiters.", type: "Reading" },
+        { id: "c2", title: "Start Networking", desc: "Reconnect with 5 key contacts and build your networking strategy using the Network Navigator.", type: "Exercise" },
+        { id: "c3", title: "Recruiter Outreach", desc: "Identify 3 specialist recruiters in your field and send professional introductions.", type: "Exercise" },
+        { id: "c4", title: "Start Interview Preparation", desc: "Review core interview frameworks and practise your 60-second introduction pitch.", type: "Reading" },
+        { id: "c5", title: "Set Your Weekly Job Search Routine", desc: "Block dedicated time in your calendar for job search activities each day.", type: "Tool" },
+      ]},
+    ];
+    const colorMap: Record<"emerald"|"blue"|"violet", { badge: string; border: string; fill: string }> = {
+      emerald: { badge: "bg-emerald-500/15 text-emerald-400", border: "border-emerald-500/30", fill: "bg-emerald-500" },
+      blue:    { badge: "bg-blue-500/15 text-blue-400",       border: "border-blue-500/30",    fill: "bg-blue-500" },
+      violet:  { badge: "bg-violet-500/15 text-violet-400",   border: "border-violet-500/30",  fill: "bg-violet-500" },
+    };
+    const typeBadge: Record<string, string> = {
+      Reading: "bg-muted text-muted-foreground", Exercise: "bg-primary/10 text-primary", Tool: "bg-amber-500/15 text-amber-400",
+    };
+    const totalTasks = phases.reduce((s, p) => s + p.tasks.length, 0);
+    const pct = Math.round((completedTasks.size / totalTasks) * 100);
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-y-auto p-6 max-w-5xl space-y-6">
+          <div className="flex items-start gap-6">
+            <div className="flex-1 space-y-1">
+              <h1 className="text-xl font-bold text-foreground">Your Action Plan</h1>
+              <p className="text-sm text-muted-foreground">A personalised roadmap built around your goal: <span className="text-primary font-medium capitalize">{candidateGoal}</span>.</p>
+            </div>
+            <div className="relative flex items-center justify-center shrink-0">
+              <ProgressRing pct={pct} />
+              <span className="absolute text-[14px] font-bold text-foreground">{pct}%</span>
+            </div>
+          </div>
+          {phases.map((phase) => {
+            const c = colorMap[phase.color];
+            return (
+              <div key={phase.label} className={cn("rounded-2xl border bg-card overflow-hidden", c.border)}>
+                <div className={cn("px-5 py-3 border-b", c.border)}>
+                  <span className={cn("text-xs font-semibold uppercase tracking-wide rounded-full px-3 py-1", c.badge)}>{phase.label}</span>
+                </div>
+                <div className="divide-y divide-border">
+                  {phase.tasks.map((task) => {
+                    const done = completedTasks.has(task.id);
+                    const skipped = skippedTasks.has(task.id);
+                    return (
+                      <div key={task.id} className={cn("flex items-start gap-4 px-5 py-4 transition-opacity", (done || skipped) && "opacity-50")}>
+                        <div className={cn("mt-1 h-4 w-4 shrink-0 rounded-full border-2 flex items-center justify-center transition-colors", done ? `${c.fill} border-transparent` : "border-border bg-card")}>
+                          {done && <svg className="h-2.5 w-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className={cn("text-sm font-medium", (done || skipped) ? "line-through text-muted-foreground" : "text-foreground")}>{task.title}</p>
+                            <span className={cn("text-[10px] font-medium rounded-full px-2 py-0.5", typeBadge[task.type])}>{task.type}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground leading-relaxed">{task.desc}</p>
+                        </div>
+                        {!done && !skipped ? (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button onClick={() => setCompletedTasks(prev => new Set([...prev, task.id]))}
+                              className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-400 hover:bg-emerald-500/20 transition-colors">
+                              Complete
+                            </button>
+                            <button onClick={() => setSkippedTasks(prev => new Set([...prev, task.id]))}
+                              className="rounded-full border border-border px-3 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors">
+                              Skip
+                            </button>
+                          </div>
+                        ) : (
+                          <button onClick={() => { setCompletedTasks(prev => { const s = new Set(prev); s.delete(task.id); return s; }); setSkippedTasks(prev => { const s = new Set(prev); s.delete(task.id); return s; }); }}
+                            className="shrink-0 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors">
+                            Undo
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // ── MEET VERA ─────────────────────────────────────────────────
+  // ═══════════════════════════════════════════════════════════════
+  if (activeNav === "orientation-vera") {
+    const SUGGESTED = [
+      "Help me write a professional summary for my CV",
+      "What are the top interview questions for my target role?",
+      "How should I explain my reason for leaving my last job?",
+      "Give me a 60-second elevator pitch template",
+      "How do I approach a recruiter on LinkedIn?",
+    ];
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <div className="border-b border-border px-6 py-4 flex items-center gap-3 shrink-0">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15">
+              <Sparkles className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-[15px] font-bold text-foreground">Meet Vera</h1>
+              <p className="text-xs text-muted-foreground">Your AI career transition assistant, powered by Altius</p>
+            </div>
+            <div className="ml-auto flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-xs text-muted-foreground">Online</span>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            {veraMessages.length === 0 && (
+              <div className="space-y-6">
+                <div className="max-w-2xl mx-auto rounded-2xl border border-primary/20 bg-primary/5 p-6 text-center space-y-3">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 mx-auto">
+                    <Sparkles className="h-7 w-7 text-primary" />
+                  </div>
+                  <h2 className="text-lg font-bold text-foreground">Hello, I&apos;m Vera</h2>
+                  <p className="text-sm text-muted-foreground leading-relaxed max-w-md mx-auto">
+                    Your AI-powered career transition coach. I can help you craft your CV, prepare for interviews, build your personal brand, and navigate the MENA job market. What can I help you with today?
+                  </p>
+                </div>
+                <div className="max-w-2xl mx-auto space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide text-center">Suggested prompts</p>
+                  <div className="grid grid-cols-1 gap-2">
+                    {SUGGESTED.map((s) => (
+                      <button key={s} onClick={() => sendVeraMessage(s)}
+                        className="w-full text-left rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground hover:border-primary/40 hover:bg-primary/5 transition-colors">
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+            {veraMessages.map((msg, i) => (
+              <div key={i} className={cn("flex gap-3", msg.role === "user" ? "flex-row-reverse" : "flex-row")}>
+                {msg.role === "assistant" && (
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/15 mt-0.5">
+                    <Sparkles className="h-4 w-4 text-primary" />
+                  </div>
+                )}
+                <div className={cn("max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap",
+                  msg.role === "user" ? "bg-primary text-primary-foreground rounded-tr-sm" : "bg-card border border-border text-foreground rounded-tl-sm"
+                )}>
+                  {msg.content}
+                </div>
+              </div>
+            ))}
+            {veraLoading && (
+              <div className="flex gap-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/15 mt-0.5">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                </div>
+                <div className="bg-card border border-border rounded-2xl rounded-tl-sm px-4 py-3">
+                  <div className="flex gap-1 items-center">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary/60 animate-bounce [animation-delay:0ms]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary/60 animate-bounce [animation-delay:150ms]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary/60 animate-bounce [animation-delay:300ms]" />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="border-t border-border p-4 shrink-0">
+            <form onSubmit={(e) => { e.preventDefault(); sendVeraMessage(veraInput); }} className="flex gap-2">
+              <input value={veraInput} onChange={(e) => setVeraInput(e.target.value)}
+                placeholder="Ask Vera anything about your career transition…"
+                disabled={veraLoading}
+                className="flex-1 rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60" />
+              <button type="submit" disabled={!veraInput.trim() || veraLoading}
+                className="shrink-0 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors flex items-center gap-1.5">
+                {veraLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send"}
+              </button>
+            </form>
+            <p className="text-[10px] text-muted-foreground/50 mt-2 text-center">
+              Vera is an AI assistant. Always verify important information with a qualified professional.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // ── RESOURCE CENTRES ──────────────────────────────────────────
+  // ═══════════════════════════════════════════════════════════════
+  type RCItem = { title: string; tag: string; min: number; excerpt: string };
+  type RCData = { heading: string; desc: string; items: RCItem[] };
+  const RESOURCE_ARTICLES: Record<string, RCData> = {
+    "orientation-resource": { heading: "Orientation Resource Centre", desc: "Guides and articles to help you get started on your transition journey.", items: [
+      { title: "How to Get the Most From Your Altius Programme", tag: "Platform Guide", min: 5, excerpt: "A step-by-step walkthrough of the platform features designed to accelerate your career transition." },
+      { title: "Setting Your Career Transition Goal", tag: "Goal Setting", min: 7, excerpt: "Learn how to frame a clear, achievable transition goal that keeps you motivated and on track." },
+      { title: "The Psychology of Career Change", tag: "Mindset", min: 8, excerpt: "Understanding the emotional stages of a career transition helps you stay resilient and focused." },
+      { title: "Getting Started with Vera — Your AI Career Coach", tag: "Vera Guide", min: 4, excerpt: "Tips for getting the most out of your AI assistant, from CV feedback to interview prep." },
+      { title: "Your First 30 Days: A Structured Approach", tag: "Planning", min: 10, excerpt: "A practical framework for the first month of your job search to build momentum quickly." },
+      { title: "Managing Stress During a Career Transition", tag: "Wellbeing", min: 6, excerpt: "Evidence-based techniques to maintain your mental health and energy throughout your search." },
+    ]},
+    "skills-resources": { heading: "Skills & Assessments Resource Centre", desc: "Tools and articles to help you identify, articulate, and develop your skills.", items: [
+      { title: "Identifying Your Transferable Skills", tag: "Skills", min: 7, excerpt: "How to recognise and communicate skills that are valuable across industries and roles." },
+      { title: "Hard Skills vs Soft Skills: Why Both Matter", tag: "Skills", min: 5, excerpt: "The importance of balancing technical expertise with interpersonal and leadership capabilities." },
+      { title: "Closing Your Skills Gap: A Practical Guide", tag: "Development", min: 9, excerpt: "How to prioritise and address skills gaps through targeted learning and development." },
+      { title: "Top Online Learning Platforms for Professionals", tag: "Learning", min: 6, excerpt: "An overview of Coursera, LinkedIn Learning, edX, and other platforms for upskilling." },
+      { title: "Competency Frameworks Explained", tag: "Assessment", min: 8, excerpt: "Understanding competency-based frameworks and how to use them in your job search." },
+      { title: "How to Demonstrate Skills in Interviews", tag: "Interview Prep", min: 5, excerpt: "Turning your skills inventory into compelling interview stories using the STAR method." },
+    ]},
+    "brand-resources": { heading: "Personal Brand Resource Centre", desc: "Build a compelling professional identity that resonates with your target employers.", items: [
+      { title: "What Is a Personal Brand and Why Does It Matter?", tag: "Foundations", min: 6, excerpt: "Understanding how your visible professional identity affects your career opportunities." },
+      { title: "Crafting Your LinkedIn Headline and Summary", tag: "LinkedIn", min: 7, excerpt: "Step-by-step guidance for writing a profile that attracts recruiters and hiring managers." },
+      { title: "The 60-Second Elevator Pitch Formula", tag: "Pitching", min: 5, excerpt: "How to introduce yourself confidently and memorably in networking situations." },
+      { title: "Managing Your Online Presence", tag: "Digital Brand", min: 8, excerpt: "Auditing and curating your digital footprint across LinkedIn, Google, and social platforms." },
+      { title: "Building Thought Leadership on LinkedIn", tag: "Content", min: 9, excerpt: "How posting and engaging on LinkedIn can accelerate your visibility in target industries." },
+      { title: "Personal Brand for Senior Executives", tag: "Executive", min: 10, excerpt: "Advanced strategies for C-suite professionals positioning themselves for board and leadership roles." },
+    ]},
+    "cv-resources": { heading: "CV Resource Centre", desc: "Expert guidance on writing a CV that gets you interviews.", items: [
+      { title: "The Anatomy of a High-Impact CV", tag: "CV Writing", min: 8, excerpt: "A breakdown of every CV section and what hiring managers are really looking for." },
+      { title: "Writing Achievement Statements That Land Interviews", tag: "Achievements", min: 7, excerpt: "How to quantify your impact and frame accomplishments with the Problem-Action-Result model." },
+      { title: "ATS Optimisation: Getting Past the Robots", tag: "ATS", min: 6, excerpt: "How applicant tracking systems work and how to format your CV to pass screening filters." },
+      { title: "CV Formats for the Gulf Region", tag: "MENA", min: 5, excerpt: "Understanding regional expectations for CV length, photo, and personal information." },
+      { title: "Common CV Mistakes and How to Fix Them", tag: "Mistakes", min: 5, excerpt: "The 10 most common CV errors that cause applications to be rejected immediately." },
+      { title: "One-Page CV vs Full CV: When to Use Each", tag: "Format", min: 4, excerpt: "Guidance on when a brief executive profile works better than a comprehensive career history." },
+    ]},
+    "networking-resources": { heading: "Networking Resource Centre", desc: "Build and leverage your network to open doors to new opportunities.", items: [
+      { title: "The Art of Networking Without Feeling Awkward", tag: "Foundations", min: 7, excerpt: "Practical frameworks for building genuine professional relationships and asking for help." },
+      { title: "LinkedIn Networking: Quality Over Quantity", tag: "LinkedIn", min: 6, excerpt: "How to build a targeted network rather than simply accumulating connections." },
+      { title: "How to Request and Run an Informational Interview", tag: "Outreach", min: 8, excerpt: "A script-based guide to arranging conversations with people in your target roles." },
+      { title: "Networking at Events and Conferences", tag: "In-Person", min: 5, excerpt: "Tips for making the most of professional gatherings in the Gulf region and beyond." },
+      { title: "Follow-Up Email Templates for Networking", tag: "Templates", min: 4, excerpt: "Five ready-to-use email templates for staying in touch after a networking conversation." },
+      { title: "Building a Networking Target List", tag: "Strategy", min: 6, excerpt: "How to systematically identify and approach the right contacts for your transition." },
+    ]},
+    "research-resources": { heading: "Research & Learning Resource Centre", desc: "Develop the knowledge and insights to position yourself as a top candidate.", items: [
+      { title: "How to Research a Company in 30 Minutes", tag: "Company Research", min: 6, excerpt: "A checklist for quickly gathering the most important facts about any potential employer." },
+      { title: "Understanding MENA Industry Trends in 2026", tag: "Industry", min: 10, excerpt: "Key sectors driving growth in the Gulf — technology, infrastructure, finance, and healthcare." },
+      { title: "Using LinkedIn for Market Intelligence", tag: "Research Tools", min: 5, excerpt: "How to use LinkedIn's company pages, alumni networks, and posting activity for insights." },
+      { title: "Setting Up a News & Trends Monitoring System", tag: "Media", min: 4, excerpt: "Using Google Alerts, news aggregators, and industry publications to stay informed." },
+      { title: "Career Exploration: Mapping Adjacent Opportunities", tag: "Exploration", min: 8, excerpt: "A structured approach to discovering new roles and sectors that fit your skills and interests." },
+      { title: "Best Online Learning Resources for MENA Professionals", tag: "Learning", min: 7, excerpt: "Platform-by-platform guide to online courses, certifications, and micro-credentials." },
+    ]},
+    "interview-resources": { heading: "Interview Resource Centre", desc: "Prepare, practise, and perform at your best in every interview.", items: [
+      { title: "The Complete Interview Preparation Checklist", tag: "Preparation", min: 8, excerpt: "Everything you need to research, prepare, and practise before any job interview." },
+      { title: "Mastering the STAR Interview Method", tag: "Technique", min: 7, excerpt: "How to structure compelling, evidence-based answers to competency interview questions." },
+      { title: "50 Questions to Ask at the End of Your Interview", tag: "Questions", min: 5, excerpt: "Thoughtful questions that show curiosity, preparation, and strategic thinking." },
+      { title: "Virtual Interview Best Practices", tag: "Video", min: 5, excerpt: "Technical setup, lighting, eye contact, and professional presence for online interviews." },
+      { title: "Salary Negotiation: A Step-by-Step Guide", tag: "Negotiation", min: 9, excerpt: "How to research market rates, make the first move, and handle counter-offers with confidence." },
+      { title: "Post-Interview Follow-Up: What to Do and When", tag: "Follow-Up", min: 4, excerpt: "Timing, tone, and templates for thank-you notes and follow-up emails after an interview." },
+    ]},
+    "onboarding-resources": { heading: "Onboarding Success Resource Centre", desc: "Set yourself up for success in your new role from day one.", items: [
+      { title: "Your First 90 Days: A Complete Guide", tag: "Onboarding", min: 10, excerpt: "A framework for building relationships, demonstrating value, and exceeding expectations quickly." },
+      { title: "Building Key Relationships in a New Role", tag: "Relationships", min: 7, excerpt: "How to map stakeholders, build allies, and navigate the political landscape of a new organisation." },
+      { title: "Managing Up: Working Effectively With Your Manager", tag: "Management", min: 6, excerpt: "Strategies for understanding expectations, communicating proactively, and delivering results." },
+      { title: "Your First Week Checklist", tag: "Quick Start", min: 4, excerpt: "Prioritised actions for making a strong first impression and setting up for long-term success." },
+      { title: "Understanding Corporate Culture", tag: "Culture", min: 8, excerpt: "How to read an organisation's unwritten rules and adapt your approach accordingly." },
+      { title: "Remote and Hybrid Onboarding Challenges", tag: "Remote Work", min: 6, excerpt: "Special strategies for building relationships and visibility when you're not always in the office." },
+    ]},
+    "career-resources": { heading: "Career Management Resource Centre", desc: "Strategies for navigating, growing, and sustaining your career long-term.", items: [
+      { title: "How to Plan a Successful Career Change", tag: "Transitions", min: 10, excerpt: "A structured approach to pivoting your career while leveraging your existing experience." },
+      { title: "Developing Your Leadership Presence", tag: "Leadership", min: 8, excerpt: "How senior professionals can project confidence, credibility, and strategic vision." },
+      { title: "Building a Career Growth Plan", tag: "Growth", min: 7, excerpt: "Setting development goals, identifying sponsors, and creating accountability for advancement." },
+      { title: "Managing Your Career Portfolio", tag: "Portfolio", min: 5, excerpt: "How to document your achievements, build a career portfolio, and prepare for future moves." },
+      { title: "Professional Development in the Digital Age", tag: "Development", min: 6, excerpt: "Blending formal learning, mentoring, and self-directed development for continuous growth." },
+      { title: "Managing Up, Across, and Down", tag: "Politics", min: 7, excerpt: "Advanced strategies for navigating complex organisational relationships at a senior level." },
+    ]},
+    "entre-resources": { heading: "Entrepreneurship Resource Centre", desc: "Tools and insights for starting, growing, or advising businesses in MENA and beyond.", items: [
+      { title: "Starting a Business in the UAE: A Practical Guide", tag: "MENA Business", min: 10, excerpt: "Legal structures, licensing, free zones, and costs for launching a business in the UAE." },
+      { title: "Independent Consulting: From Employee to Advisor", tag: "Consulting", min: 8, excerpt: "How to position yourself, find clients, structure engagements, and set your rates." },
+      { title: "Franchise Opportunities in the Gulf Region", tag: "Franchising", min: 7, excerpt: "An overview of franchise sectors and due diligence for evaluating a franchise investment." },
+      { title: "Board Directorship: What You Need to Know", tag: "Board Service", min: 9, excerpt: "Requirements, responsibilities, and how to position yourself for a non-executive director role." },
+      { title: "Business Planning Essentials", tag: "Planning", min: 6, excerpt: "The key components of a credible business plan for investors, partners, or personal clarity." },
+      { title: "Funding Options for Gulf Region Entrepreneurs", tag: "Funding", min: 7, excerpt: "An overview of venture capital, angel investment, government grants, and bootstrapping in MENA." },
+    ]},
+    "retire-resources": { heading: "Retirement Resource Centre", desc: "Guides for navigating the transition to a fulfilling, purposeful retirement.", items: [
+      { title: "The Retirement Transition: What to Expect", tag: "Transition", min: 8, excerpt: "A realistic look at the emotional and practical challenges of moving from career to retirement." },
+      { title: "Finding Purpose Beyond Your Career", tag: "Purpose", min: 7, excerpt: "Research-backed strategies for maintaining identity, meaning, and contribution after retiring." },
+      { title: "Wellbeing in Retirement: A Holistic Approach", tag: "Wellbeing", min: 6, excerpt: "Physical, mental, and social wellbeing practices that support a healthy, happy retirement." },
+      { title: "Maintaining Professional Networks in Retirement", tag: "Connections", min: 5, excerpt: "How to stay connected, relevant, and engaged with your professional community." },
+      { title: "Volunteer and Advisory Opportunities for Retirees", tag: "Giving Back", min: 7, excerpt: "How to contribute expertise through board roles, mentoring, NGOs, and advisory positions." },
+      { title: "Financial Planning for Retirement in the Gulf", tag: "Finance", min: 9, excerpt: "Overview of retirement savings, healthcare, housing, and estate planning considerations." },
+    ]},
+    "wellness-resources": { heading: "Wellness Resource Centre", desc: "Tools and guidance for maintaining your health and wellbeing during your transition.", items: [
+      { title: "Managing Job Search Stress and Anxiety", tag: "Stress", min: 7, excerpt: "Practical coping strategies for the emotional ups and downs of a career transition." },
+      { title: "Mindfulness Basics: A Starter Guide", tag: "Mindfulness", min: 5, excerpt: "Simple mindfulness practices you can build into your daily job search routine." },
+      { title: "Maintaining Your Routine During a Career Transition", tag: "Routine", min: 6, excerpt: "How structure and routine support mental health and productivity during uncertain times." },
+      { title: "Building Your Support Network", tag: "Support", min: 5, excerpt: "Identifying and nurturing the relationships that will sustain you through your transition." },
+      { title: "Resilience: Bouncing Back from Rejection", tag: "Resilience", min: 8, excerpt: "Evidence-based techniques for maintaining motivation and perspective when faced with setbacks." },
+      { title: "Work-Life Integration During a Career Transition", tag: "Balance", min: 6, excerpt: "How to carve out time for self-care, family, and rest while actively job searching." },
+    ]},
+  };
+
+  if (RESOURCE_ARTICLES[activeNav]) {
+    const { heading, desc, items } = RESOURCE_ARTICLES[activeNav];
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div>
+            <h1 className="text-xl font-bold text-foreground">{heading}</h1>
+            <p className="text-sm text-muted-foreground mt-0.5">{desc}</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {items.map((article) => (
+              <div key={article.title} className="rounded-xl border border-border bg-card p-5 flex flex-col gap-3 hover:border-primary/40 transition-colors">
+                <div className="flex items-center justify-between">
+                  <span className="rounded-full bg-primary/10 text-primary text-[10px] font-semibold uppercase tracking-wide px-2.5 py-0.5">{article.tag}</span>
+                  <span className="text-[11px] text-muted-foreground/60 flex items-center gap-1"><Clock className="h-3 w-3" />{article.min} min</span>
+                </div>
+                <p className="text-[13px] font-semibold text-foreground leading-snug flex-1">{article.title}</p>
+                <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">{article.excerpt}</p>
+                <button className="mt-auto flex items-center gap-1 text-xs text-primary hover:underline opacity-50 cursor-not-allowed" disabled>
+                  Read Article — Coming Soon <ExternalLink className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // ── FEATURE PAGES (data-driven) ───────────────────────────────
+  // ═══════════════════════════════════════════════════════════════
+  type FPageCard = { id: string; Icon: React.ElementType; heading: string; body: string; accentLabel: string; btnLabel: string };
+  type FPage = { title: string; intro: string; cards: FPageCard[] };
+  const FEATURE_PAGES: Record<string, FPage> = {
+    "brand-toolkit": { title: "Marketing Toolkit", intro: "Build the core marketing documents that communicate who you are professionally.", cards: [
+      { id: "brand-stmt", Icon: Sparkles, heading: "Personal Brand Statement", body: "Craft a compelling personal brand statement that captures your unique value proposition in 2–3 sentences. Use Vera to workshop your statement until it perfectly reflects your strengths.", accentLabel: "Brand", btnLabel: "Build Your Brand Statement" },
+      { id: "pitch", Icon: Volume2, heading: "Elevator Pitch Builder", body: "Develop and rehearse a compelling 60-second introduction for networking events, recruiter calls, and informal interviews. Practice makes perfect — record and review with Vera.", accentLabel: "Pitch", btnLabel: "Create Your Pitch" },
+      { id: "reason", Icon: MessageSquare, heading: "Reason for Leaving", body: "Craft a confident, professional explanation for your career transition that is honest, positive, and forward-looking. Never be caught off guard by this common interview question.", accentLabel: "Narrative", btnLabel: "Write Your Narrative" },
+    ]},
+    "brand-bio": { title: "Executive Bio", intro: "Your executive bio is a powerful document for networking events, conference programmes, and board nominations.", cards: [
+      { id: "bio-write", Icon: FileText, heading: "How to Write an Executive Bio", body: "A step-by-step course covering structure, tone, length, and what to include at different career levels. Includes both short-form (100 words) and long-form (300 words) formats.", accentLabel: "Guide", btnLabel: "Start the Bio Course" },
+      { id: "bio-samples", Icon: BookOpen, heading: "Sample Executive Bios", body: "Browse a curated library of sample executive bios across industries including finance, technology, consulting, and operations. Use these as inspiration for your own.", accentLabel: "Samples", btnLabel: "Browse Sample Bios" },
+    ]},
+    "brand-cover": { title: "Cover Letters", intro: "Compelling cover letters open doors — especially in markets where they are still expected.", cards: [
+      { id: "cover-vera", Icon: Sparkles, heading: "Cover Letter Builder with Vera", body: "Tell Vera the role you're applying for and your key experience, and she'll generate a tailored cover letter draft in seconds. Edit and refine until it's exactly right.", accentLabel: "AI Builder", btnLabel: "Build with Vera" },
+      { id: "cover-course", Icon: BookOpen, heading: "Cover Letter Short Course", body: "Learn how to write cover letters that get read — covering structure, tone, common mistakes, and industry-specific variations.", accentLabel: "Course", btnLabel: "Take the Course" },
+      { id: "cover-saved", Icon: FileText, heading: "My Saved Letters", body: "Store and manage your customised cover letters for different roles and industries. Access, edit, and download them any time.", accentLabel: "Library", btnLabel: "My Cover Letters" },
+    ]},
+    "brand-references": { title: "References", intro: "Strong references can be the deciding factor in a competitive hiring process.", cards: [
+      { id: "ref-tracker", Icon: Network, heading: "References Tracker", body: "Build and manage your list of professional references. Track who you've briefed, when you last spoke, and what roles they've supported you for.", accentLabel: "Tracker", btnLabel: "Manage My References" },
+      { id: "ref-scripts", Icon: MessageSquare, heading: "Reference Request Scripts", body: "Sample emails and conversation starters for asking colleagues and managers to serve as references. Includes tips for briefing them on key talking points.", accentLabel: "Scripts", btnLabel: "View Scripts" },
+    ]},
+    "brand-samples": { title: "Personal Brand Samples Library", intro: "Browse a curated library of executive bios, LinkedIn summaries, and pitch scripts across industries.", cards: [
+      { id: "samples-brand", Icon: BookOpen, heading: "Brand Document Library", body: "Explore examples of personal brand statements, executive bios, elevator pitches, and LinkedIn profiles from senior professionals across finance, consulting, technology, and operations.", accentLabel: "Library", btnLabel: "Browse Library" },
+    ]},
+    "cv-builder": { title: "CV Development", intro: "Build a CV that clearly communicates your value and passes every screening process.", cards: [
+      { id: "cv-create", Icon: FileText, heading: "CV Builder", body: "Create a professional CV using our guided builder. Add your work history, education, achievements, and skills — then export as a polished, ATS-friendly document.", accentLabel: "Builder", btnLabel: "Start Building My CV" },
+      { id: "cv-accomplish", Icon: Zap, heading: "Accomplishment Statements", body: "Transform your job responsibilities into powerful achievement statements. Our structured approach helps you quantify your impact using the Problem-Action-Result framework.", accentLabel: "Achievements", btnLabel: "Build My Statements" },
+      { id: "cv-quiz", Icon: CheckCircle2, heading: "CV Readiness Quiz", body: "Before applying, run your CV through our readiness quiz to identify gaps, inconsistencies, and opportunities to strengthen your presentation.", accentLabel: "Quiz", btnLabel: "Take the Quiz" },
+    ]},
+    "cv-samples": { title: "CV Samples Library", intro: "Browse professionally crafted CV samples across a range of seniority levels and industries.", cards: [
+      { id: "cv-samples-lib", Icon: BookOpen, heading: "CV Samples by Industry & Level", body: "Explore a curated collection of CV samples for finance, marketing, technology, consulting, HR, and operations professionals — from manager to C-suite level.", accentLabel: "Library", btnLabel: "Browse CV Samples" },
+    ]},
+    "networking-navigator": { title: "Network Navigator", intro: "Build and leverage your professional network strategically to access the hidden job market.", cards: [
+      { id: "net-prefs", Icon: Target, heading: "Networking Preferences Assessment", body: "Understand your natural networking style — whether you prefer one-to-one coffee meetings, industry events, or online outreach — and build a strategy that works for you.", accentLabel: "Assessment", btnLabel: "Start Assessment" },
+      { id: "net-brief", Icon: FileText, heading: "Networking Brief Builder", body: "Create a concise networking brief — a one-pager summarising who you are, what you're looking for, and how your contacts can help. Perfect for sharing at events or via email.", accentLabel: "Brief", btnLabel: "Build My Brief" },
+      { id: "net-tracker", Icon: Network, heading: "Connections Tracker", body: "Track your outreach efforts — who you've contacted, when you spoke, what was discussed, and your follow-up plans. Keep your network warm and organised.", accentLabel: "Tracker", btnLabel: "Open Tracker" },
+    ]},
+    "networking-social": { title: "Using Social Media", intro: "Use LinkedIn and other platforms strategically to build your visibility and attract opportunities.", cards: [
+      { id: "linkedin-strat", Icon: Globe, heading: "LinkedIn Strategy Guide", body: "A comprehensive guide to optimising your LinkedIn presence — from your headline and summary to posting strategy, engagement, and inbound lead generation.", accentLabel: "LinkedIn", btnLabel: "Read the Guide" },
+      { id: "social-guide", Icon: Network, heading: "Social Media for Professionals", body: "Beyond LinkedIn — how to use Twitter/X, industry forums, and niche platforms to build your professional profile and stay visible in your target industry.", accentLabel: "Social Media", btnLabel: "Explore Guide" },
+    ]},
+    "research-learning": { title: "Online Learning", intro: "Stay competitive by continuously developing your skills through curated online learning resources.", cards: [
+      { id: "learn-platforms", Icon: BookOpen, heading: "Top Learning Platforms", body: "An overview of Coursera, LinkedIn Learning, edX, Udemy, and industry-specific platforms. We highlight the most relevant courses for professionals in MENA markets.", accentLabel: "Platforms", btnLabel: "Explore Platforms" },
+      { id: "learn-path", Icon: Target, heading: "Learning Path Builder", body: "Create a personalised learning plan based on your skills gaps and career goals. Set milestones and track your progress toward new qualifications and certifications.", accentLabel: "Learning Path", btnLabel: "Build My Path" },
+    ]},
+    "research-company": { title: "Company Research", intro: "Know more about your target employers than any other candidate in the room.", cards: [
+      { id: "co-research", Icon: Search, heading: "Company Research Tool", body: "Access our structured company research framework to gather intelligence on culture, financials, leadership, strategy, and recent news before applying or interviewing.", accentLabel: "Research", btnLabel: "Start Research" },
+      { id: "co-list", Icon: List, heading: "My Target Companies", body: "Build and manage your list of target employers. Add notes, track your outreach, and monitor company news to stay informed and ready.", accentLabel: "Target List", btnLabel: "Build My List" },
+    ]},
+    "research-industry": { title: "Industry Research", intro: "Develop deep industry knowledge to position yourself as a credible, informed candidate.", cards: [
+      { id: "ind-insights", Icon: BookOpen, heading: "Industry Insights Hub", body: "Curated reports and articles on key MENA industries — including banking & finance, consulting, technology, infrastructure, and healthcare — to keep you informed.", accentLabel: "Insights", btnLabel: "Explore Insights" },
+      { id: "ind-trends", Icon: Zap, heading: "Trend Tracker", body: "Set up a personalised news feed monitoring your target industries. Stay ahead of market movements, company announcements, and hiring trends.", accentLabel: "Trends", btnLabel: "Set Up Tracker" },
+    ]},
+    "research-career": { title: "Career Exploration", intro: "Explore new career paths that align with your skills, interests, and lifestyle goals.", cards: [
+      { id: "career-explore", Icon: Compass, heading: "Career Explorer", body: "Discover adjacent career paths and emerging roles that match your background. Browse career profiles including day-in-the-life descriptions, typical pay bands, and growth outlook.", accentLabel: "Explorer", btnLabel: "Explore Careers" },
+      { id: "career-assess", Icon: Target, heading: "Career Fit Assessment", body: "Use our structured career fit framework to evaluate how well different career options align with your skills, values, lifestyle goals, and market opportunities.", accentLabel: "Assessment", btnLabel: "Start Assessment" },
+    ]},
+    "interview-prepare": { title: "Prepare to Interview", intro: "Thorough preparation is the most reliable path to interview success.", cards: [
+      { id: "int-guide", Icon: BookOpen, heading: "Complete Interview Guide", body: "A comprehensive resource covering interview types, common questions, research frameworks, and the fundamentals of presenting yourself confidently and credibly.", accentLabel: "Guide", btnLabel: "Read the Guide" },
+      { id: "int-qbank", Icon: MessageSquare, heading: "Question & Answer Bank", body: "Browse 200+ common interview questions across competency, behavioural, situational, and industry-specific categories, with guidance on structuring effective answers.", accentLabel: "Questions", btnLabel: "Open Question Bank" },
+      { id: "int-pitch", Icon: Volume2, heading: "My 60-Second Pitch", body: "Build and practise your personal introduction — the most important thing you say in any interview. Use Vera to refine your pitch until it's confident and compelling.", accentLabel: "Pitch", btnLabel: "Build My Pitch" },
+    ]},
+    "interview-practise": { title: "Practise Interviewing", intro: "The only way to become a confident interviewee is to practise — a lot.", cards: [
+      { id: "mock-int", Icon: MessageSquare, heading: "Mock Interview Simulator", body: "Simulate a full interview experience with a randomised mix of competency, situational, and role-specific questions. Record your answers and review them critically.", accentLabel: "Mock Interview", btnLabel: "Start Mock Interview" },
+      { id: "vera-prac", Icon: Sparkles, heading: "Practise with Vera", body: "Ask Vera to conduct a practice interview for your target role. She will ask realistic questions, listen to your answers, and provide constructive feedback and suggestions.", accentLabel: "Vera Practice", btnLabel: "Practise with Vera" },
+    ]},
+    "interview-followup": { title: "Follow Up & Negotiation", intro: "What you do after the interview can be just as important as the interview itself.", cards: [
+      { id: "followup-scripts", Icon: MessageSquare, heading: "Post-Interview Follow-Up Scripts", body: "Professionally crafted thank-you email templates and follow-up scripts for different interview outcomes — from thank-you notes to status check-ins.", accentLabel: "Scripts", btnLabel: "View Scripts" },
+      { id: "neg-guide", Icon: Target, heading: "Salary & Package Negotiation Guide", body: "A step-by-step guide to researching market rates, initiating the conversation, handling counter-offers, and negotiating non-salary elements of your package.", accentLabel: "Negotiation", btnLabel: "Read the Guide" },
+    ]},
+    "interview-samples": { title: "Interview Samples Library", intro: "Learn from real examples of outstanding interview performances.", cards: [
+      { id: "int-samples-lib", Icon: BookOpen, heading: "Sample Answers & Scripts", body: "A curated library of high-quality interview answer examples across common competency questions — including leadership, conflict, achievement, and failure scenarios.", accentLabel: "Library", btnLabel: "Browse Samples" },
+    ]},
+    "onboarding-plan": { title: "Onboarding Plan", intro: "Start your new role with clarity, confidence, and a plan for rapid impact.", cards: [
+      { id: "onb-quiz", Icon: CheckCircle2, heading: "Onboarding Readiness Quiz", body: "Before you start, assess your readiness across key onboarding dimensions — relationship building, expectation setting, early wins, and cultural fit.", accentLabel: "Quiz", btnLabel: "Take the Quiz" },
+      { id: "onb-90days", Icon: Calendar, heading: "90 Days Checklist", body: "A structured 30-60-90 day action plan for your first three months. Set clear milestones, identify key stakeholders, and demonstrate value early.", accentLabel: "Checklist", btnLabel: "Open My 90-Day Plan" },
+      { id: "onb-goals", Icon: Target, heading: "Goal Setting for a New Role", body: "Work with your manager and use our framework to set meaningful 30, 60, and 90-day goals that align with organisational priorities and your own development.", accentLabel: "Goals", btnLabel: "Set My Goals" },
+    ]},
+    "career-transitions": { title: "Career Transitions", intro: "Navigating a career change requires strategy, patience, and a clear sense of direction.", cards: [
+      { id: "trans-assess", Icon: Compass, heading: "Career Change Assessment", body: "Evaluate the viability of your intended career change by analysing skills overlap, market demand, transferability, and the investment required to make the move.", accentLabel: "Assessment", btnLabel: "Start Assessment" },
+      { id: "trans-plan", Icon: Target, heading: "Transition Planning Tool", body: "Build a step-by-step plan for your career change — identifying skill gaps, networking targets, learning requirements, and realistic timelines for the transition.", accentLabel: "Planning", btnLabel: "Build My Plan" },
+    ]},
+    "career-leadership": { title: "Leadership", intro: "Develop the leadership skills and presence that open doors to senior opportunities.", cards: [
+      { id: "lead-assess", Icon: Sparkles, heading: "Leadership Style Assessment", body: "Understand your natural leadership style, identify your strengths as a leader, and discover how to flex your style for different team and organisational contexts.", accentLabel: "Assessment", btnLabel: "Start Assessment" },
+      { id: "lead-plan", Icon: Target, heading: "Leadership Development Plan", body: "Create a targeted plan for developing the leadership competencies most valued in your target industry. Include learning, mentoring, and stretch assignment goals.", accentLabel: "Development", btnLabel: "Build My Plan" },
+    ]},
+    "career-growth": { title: "Growth", intro: "Invest in your professional development to stay competitive and advance your career.", cards: [
+      { id: "growth-plan", Icon: Zap, heading: "Career Growth Planner", body: "Set short, medium, and long-term career goals, identify development actions, and build in accountability checkpoints to keep yourself on track.", accentLabel: "Planning", btnLabel: "Build My Plan" },
+      { id: "growth-skills", Icon: GraduationCap, heading: "Skill Builder Programme", body: "Access a structured programme of skill-building activities tailored to your career goals and the capabilities in highest demand in your target industry.", accentLabel: "Skills", btnLabel: "Start Programme" },
+    ]},
+    "entre-starting": { title: "Starting a Business", intro: "Turn your entrepreneurial vision into a viable, fundable business reality.", cards: [
+      { id: "biz-plan", Icon: FileText, heading: "Business Plan Framework", body: "A structured approach to developing your business plan — covering market opportunity, value proposition, financial model, and go-to-market strategy.", accentLabel: "Planning", btnLabel: "Start My Plan" },
+      { id: "biz-research", Icon: Search, heading: "Market Research Guide", body: "Validate your business idea with structured market research. Learn how to assess market size, competition, and customer demand before committing to your venture.", accentLabel: "Research", btnLabel: "Read the Guide" },
+    ]},
+    "entre-consulting": { title: "Consulting and Franchising", intro: "Leverage your expertise as an independent consultant or explore franchising opportunities.", cards: [
+      { id: "consult-toolkit", Icon: Briefcase, heading: "Independent Consulting Toolkit", body: "Everything you need to launch a consulting practice — from positioning and packaging your services to setting rates, finding clients, and managing engagements.", accentLabel: "Consulting", btnLabel: "Open Toolkit" },
+      { id: "franchise", Icon: Building2, heading: "Franchise Research Guide", body: "An overview of franchise sectors, how to evaluate franchise opportunities, what to look for in a franchise agreement, and resources for Gulf region franchise options.", accentLabel: "Franchising", btnLabel: "Explore Guide" },
+    ]},
+    "entre-board": { title: "Board Service", intro: "Contribute your expertise at the highest level through non-executive director and advisory roles.", cards: [
+      { id: "board-guide", Icon: BookOpen, heading: "Board Director Guide", body: "A comprehensive introduction to board roles — including governance responsibilities, the typical path to a first NED role, and what search firms look for in board candidates.", accentLabel: "Guide", btnLabel: "Read the Guide" },
+      { id: "board-cv", Icon: FileText, heading: "Board CV & Profile Builder", body: "A board CV is different from a standard executive CV. Use our builder and guidance to create a profile optimised for NED applications and board search mandates.", accentLabel: "Builder", btnLabel: "Build My Board CV" },
+    ]},
+    "retire-mindset": { title: "Mindset and Transition", intro: "Navigating the psychological and emotional aspects of retirement for a confident, positive transition.", cards: [
+      { id: "retire-mindset-assess", Icon: Sparkles, heading: "Retirement Readiness Mindset Check", body: "Evaluate your emotional and psychological readiness for retirement across key dimensions — identity, purpose, relationships, structure, and financial confidence.", accentLabel: "Assessment", btnLabel: "Start Check" },
+      { id: "retire-trans-guide", Icon: BookOpen, heading: "Retirement Transition Guide", body: "A compassionate and practical guide to navigating the identity shift and emotional landscape of moving from a career into retirement.", accentLabel: "Guide", btnLabel: "Read the Guide" },
+    ]},
+    "retire-purpose": { title: "Finding Purpose", intro: "Retirement offers a unique opportunity to refocus on what truly matters to you.", cards: [
+      { id: "purpose-ex", Icon: Target, heading: "Purpose Discovery Exercise", body: "A guided reflection exercise to help you identify what gives you meaning, energy, and satisfaction — and how to build more of it into your retirement life.", accentLabel: "Exercise", btnLabel: "Start Exercise" },
+      { id: "activities-ex", Icon: Heart, heading: "Activities & Contributions Explorer", body: "Discover new activities, volunteer roles, mentoring opportunities, and passion projects that align with your values and keep you engaged in retirement.", accentLabel: "Explorer", btnLabel: "Explore Activities" },
+    ]},
+    "retire-wellbeing": { title: "Wellbeing", intro: "Invest in your physical, mental, and emotional health for a long and fulfilling retirement.", cards: [
+      { id: "wellbeing-assess", Icon: Heart, heading: "Wellbeing Assessment", body: "Assess your current wellbeing across physical health, mental health, social connection, financial security, and sense of purpose.", accentLabel: "Assessment", btnLabel: "Take Assessment" },
+      { id: "health-resources", Icon: BookOpen, heading: "Health & Wellbeing Resources", body: "Curated articles and tools covering physical fitness, nutrition, sleep, mental health, and preventive healthcare strategies for active retirees.", accentLabel: "Resources", btnLabel: "Browse Resources" },
+    ]},
+    "retire-relations": { title: "Relationships", intro: "Maintain and strengthen the relationships that make retirement fulfilling.", cards: [
+      { id: "retire-rels", Icon: Network, heading: "Relationships in Retirement", body: "Research and practical guidance on navigating changes in family dynamics, friendships, and professional relationships during the retirement transition.", accentLabel: "Relationships", btnLabel: "Read the Guide" },
+      { id: "social-activities", Icon: Calendar, heading: "Social Activities Planner", body: "Build a social calendar that keeps you connected, active, and engaged. Discover clubs, groups, events, and community activities relevant to your interests.", accentLabel: "Social Planning", btnLabel: "Plan My Social Life" },
+    ]},
+    "retire-leisure": { title: "Leisure", intro: "Explore hobbies, travel, and interests that bring you joy and fulfilment in retirement.", cards: [
+      { id: "leisure-plan", Icon: Calendar, heading: "Leisure & Travel Planning", body: "Practical guidance for planning meaningful travel and leisure activities in retirement — from bucket-list trips to local discovery and cultural experiences.", accentLabel: "Planning", btnLabel: "Start Planning" },
+      { id: "hobby-explore", Icon: Heart, heading: "Hobby & Interest Explorer", body: "Discover new hobbies and creative pursuits that align with your personality and lifestyle. Browse categories from arts and crafts to sport, learning, and volunteering.", accentLabel: "Hobbies", btnLabel: "Explore Hobbies" },
+    ]},
+    "retire-development": { title: "Personal Development", intro: "Retirement is a perfect time to pursue learning, creativity, and personal growth.", cards: [
+      { id: "retire-dev-plan", Icon: Target, heading: "Personal Development Plan", body: "Set meaningful personal development goals for your retirement years — including learning, creative pursuits, fitness, and contribution — and track your progress.", accentLabel: "Planning", btnLabel: "Build My Plan" },
+      { id: "retire-learn", Icon: BookOpen, heading: "Learning Resources for Retirees", body: "Access curated online learning resources, university programmes for seniors, and community education opportunities to keep your mind active and engaged.", accentLabel: "Learning", btnLabel: "Explore Resources" },
+    ]},
+    "wellness-selfcare": { title: "Self-Care", intro: "Practical tools and guidance for maintaining your physical and mental health during your career transition.", cards: [
+      { id: "selfcare-toolkit", Icon: Heart, heading: "Self-Care Toolkit", body: "A comprehensive resource covering physical activity, nutrition, sleep, and mental health practices that support resilience and wellbeing during a career transition.", accentLabel: "Toolkit", btnLabel: "Open Toolkit" },
+      { id: "routine-builder", Icon: Calendar, heading: "Daily Routine Builder", body: "Build a structured daily routine that balances job search activities with self-care, exercise, and social connection. Consistency is key to sustained performance.", accentLabel: "Routine", btnLabel: "Build My Routine" },
+      { id: "stress-assess", Icon: Target, heading: "Stress & Resilience Assessment", body: "Understand your current stress levels and identify your personal resilience strategies. Use the results to build a personalised self-care plan.", accentLabel: "Assessment", btnLabel: "Take Assessment" },
+    ]},
+    "wellness-mindful": { title: "Mindfulness Mastery", intro: "Evidence-based mindfulness practices to calm the mind and maintain focus during your transition.", cards: [
+      { id: "mindful-intro", Icon: Sparkles, heading: "Introduction to Mindfulness", body: "A beginner-friendly overview of mindfulness — what it is, the evidence behind it, and how even small daily practices can reduce anxiety and improve focus.", accentLabel: "Introduction", btnLabel: "Read Introduction" },
+      { id: "daily-practice", Icon: Calendar, heading: "Daily Mindfulness Practice", body: "Build a sustainable daily mindfulness practice with our structured programme — starting with just 5 minutes a day and gradually developing your capacity for calm and presence.", accentLabel: "Practice", btnLabel: "Start Practice" },
+      { id: "meditation-resources", Icon: Heart, heading: "Meditation & Relaxation Resources", body: "Guided meditations, breathing exercises, and relaxation techniques specifically designed for the stress and uncertainty of career transitions.", accentLabel: "Resources", btnLabel: "Browse Resources" },
+    ]},
+  };
+
+  if (FEATURE_PAGES[activeNav]) {
+    const { title, intro, cards } = FEATURE_PAGES[activeNav];
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <div className="flex-1 overflow-y-auto p-6 max-w-4xl space-y-6">
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold text-foreground">{title}</h1>
+            <p className="text-sm text-muted-foreground leading-relaxed max-w-3xl">{intro}</p>
+          </div>
+          <div className="space-y-5">
+            {cards.map(({ id, Icon, heading, body, accentLabel, btnLabel }) => (
+              <div key={id} className="flex overflow-hidden rounded-2xl border border-border bg-primary/5">
+                <div className="flex-1 p-6 space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <Icon className="h-5 w-5 text-primary shrink-0" />
+                    <h3 className="text-base font-semibold text-primary">{heading}</h3>
+                  </div>
+                  <p className="text-sm text-primary/80 leading-relaxed">{body}</p>
+                  <button className="mt-1 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors opacity-50 cursor-not-allowed" disabled>
+                    {btnLabel} — Coming Soon
+                  </button>
+                </div>
+                <div className="w-52 shrink-0 bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center rounded-r-2xl">
+                  <div className="p-6 text-center space-y-2">
+                    <Icon className="h-12 w-12 text-primary/30 mx-auto" />
+                    <p className="text-[10px] text-muted-foreground/50 uppercase tracking-widest">{accentLabel}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
