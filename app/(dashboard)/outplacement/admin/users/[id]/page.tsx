@@ -549,7 +549,8 @@ export default function TeamMemberProfilePage() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_380px]">
         {/* Left */}
         <div className="space-y-5">
-          {/* Contact */}
+          {/* Contact: visible to admins and the user themselves only */}
+          {(isAdmin || isSelf) && (
           <SectionCard title="Contact Information" icon={Mail} onEdit={() => setEditOpen(true)}>
             <div className="space-y-3">
               <div className="flex items-center gap-3">
@@ -582,6 +583,7 @@ export default function TeamMemberProfilePage() {
               )}
             </div>
           </SectionCard>
+          )}
 
           {/* Professional Background */}
           <SectionCard title="Professional Background" icon={Briefcase} onEdit={() => setEditOpen(true)}>

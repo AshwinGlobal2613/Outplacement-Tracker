@@ -10,12 +10,16 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const user = await getUserById(params.id);
   if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { password: _pw, ...safe } = user;
-  // Non-admins viewing someone else's profile get a stripped-down response
+  // Non-admins viewing someone else's profile get no contact details
   const isAdmin = session.user.role === "admin";
   const isSelf = session.user.id === params.id;
   if (!isAdmin && !isSelf) {
-    const { notificationPreferences: _np, disabled: _d, mustChangePassword: _mcp, additionalEmails: _ae, ...publicSafe } = safe;
-    return NextResponse.json(publicSafe);
+    const {
+      notificationPreferences: _np, disabled: _d, mustChangePassword: _mcp,
+      additionalEmails: _ae, email: _em, phone: _ph, profile, ...publicSafe
+    } = safe;
+    const { timezone: _tz, linkedinUrl: _li, ...publicProfile } = profile ?? {};
+    return NextResponse.json({ ...publicSafe, profile: publicProfile });
   }
   return NextResponse.json(safe);
 }
