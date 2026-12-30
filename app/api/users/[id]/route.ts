@@ -2,7 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import bcrypt from "bcryptjs";
 import { authOptions } from "@/lib/auth";
-import { getUserById, updateUser, deleteUser } from "@/lib/db";
+import { getUserById, updateUser, deleteUser, getCandidateById } from "@/lib/db";
+import type { User } from "@/lib/types";
+
+// A candidate's assigned team is the lead coach and support names on their record
+// (free text, support may list several people, often just a first name such as
+// "Ashwin"). Match the full name, or a leading whole-word part of it; staff accounts only.
+async function isAssignedTeamMember(candidateId: string | undefined, target: User): Promise<boolean> {
+  if (!candidateId) return false;
+  if (target.role !== "admin" && target.role !== "team_member") return false;
+  const candidate = await getCandidateById(candidateId);
+  if (!candidate) return false;
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const assigned = [candidate.leadCoach, ...(candidate.support ?? "").split(/[,;&/]|\band\b/i)]
+    .map(norm)
+    .filter(Boolean);
+  const full = norm(target.name);
+  return assigned.some((a) => full === a || full.startsWith(a + " "));
+}
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -10,9 +27,22 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const user = await getUserById(params.id);
   if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { password: _pw, ...safe } = user;
-  // Non-admins viewing someone else's profile get no contact details
   const isAdmin = session.user.role === "admin";
   const isSelf = session.user.id === params.id;
+
+  // Candidates may only view the team members assigned to them (lead coach /
+  // support), and for those they see the full profile including contact info.
+  if (session.user.role === "candidate" && !isSelf) {
+    if (!(await isAssignedTeamMember(session.user.candidateId, user))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const {
+      notificationPreferences: _np, disabled: _d, mustChangePassword: _mcp, ...candidateView
+    } = safe;
+    return NextResponse.json(candidateView);
+  }
+
+  // Other non-admins viewing someone else's profile get no contact details
   if (!isAdmin && !isSelf) {
     const {
       notificationPreferences: _np, disabled: _d, mustChangePassword: _mcp,

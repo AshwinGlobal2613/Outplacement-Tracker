@@ -26,7 +26,13 @@ export async function GET() {
     return NextResponse.json(users.map(({ password: _, ...u }) => u));
   }
 
-  // All other authenticated roles get a minimal safe subset for invite purposes
+  // Candidates and clients never get the staff directory (it carries contact info);
+  // candidates view their assigned team through /api/users/[id] instead.
+  if (session.user.role !== "team_member") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  // Team members get a minimal safe subset for invite purposes
   // (name, email, additionalEmails only — no roles, no passwords, no internal fields)
   const safe = users
     .filter((u) => !u.disabled && (u.role === "admin" || u.role === "team_member"))
