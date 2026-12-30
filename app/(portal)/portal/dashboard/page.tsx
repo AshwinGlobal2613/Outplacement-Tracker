@@ -12,6 +12,7 @@ import {
   Loader2, AlertCircle, ChevronLeft, Globe, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { usePortalData } from "@/lib/use-portal-data";
 
 // ─── Job Search types ─────────────────────────────────────────────────────────
 type Job = {
@@ -374,7 +375,7 @@ const STATUS_COLORS: Record<JobStatus, string> = {
 const ALL_STATUSES: JobStatus[] = ["Saved", "Applied", "Interview", "Offer", "Closed", "Archived"];
 
 function MyJobsSection({ onSearchClick }: { onSearchClick: () => void }) {
-  const [jobs, setJobs] = useState<SavedJob[]>([]);
+  const [jobs, setJobs] = usePortalData<SavedJob[]>("myJobs", []);
   const [statusFilter, setStatusFilter] = useState<JobStatus | null>(null);
   const [sortBy, setSortBy] = useState<"followUp" | "dateSaved" | "title">("followUp");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -1068,8 +1069,18 @@ export default function CandidateDashboard() {
   const [veraMessages, setVeraMessages] = useState<Array<{role: "user"|"assistant"; content: string}>>([]);
   const [veraInput, setVeraInput] = useState("");
   const [veraLoading, setVeraLoading] = useState(false);
-  const [completedTasks, setCompletedTasks] = useState<Set<string>>(new Set());
-  const [skippedTasks, setSkippedTasks] = useState<Set<string>>(new Set());
+  const [actionPlan, setActionPlan] = usePortalData<{ completed: string[]; skipped: string[] }>("actionPlan", { completed: [], skipped: [] });
+  const completedTasks = new Set(actionPlan.completed);
+  const skippedTasks = new Set(actionPlan.skipped);
+  function completeTask(id: string) {
+    setActionPlan(p => ({ completed: [...p.completed.filter(x => x !== id), id], skipped: p.skipped.filter(x => x !== id) }));
+  }
+  function skipTask(id: string) {
+    setActionPlan(p => ({ completed: p.completed.filter(x => x !== id), skipped: [...p.skipped.filter(x => x !== id), id] }));
+  }
+  function undoTask(id: string) {
+    setActionPlan(p => ({ completed: p.completed.filter(x => x !== id), skipped: p.skipped.filter(x => x !== id) }));
+  }
 
   async function sendVeraMessage(text: string) {
     if (!text.trim() || veraLoading) return;
@@ -1615,17 +1626,17 @@ export default function CandidateDashboard() {
                         </div>
                         {!done && !skipped ? (
                           <div className="flex items-center gap-2 shrink-0">
-                            <button onClick={() => setCompletedTasks(prev => new Set([...prev, task.id]))}
+                            <button onClick={() => completeTask(task.id)}
                               className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-400 hover:bg-emerald-500/20 transition-colors">
                               Complete
                             </button>
-                            <button onClick={() => setSkippedTasks(prev => new Set([...prev, task.id]))}
+                            <button onClick={() => skipTask(task.id)}
                               className="rounded-full border border-border px-3 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors">
                               Skip
                             </button>
                           </div>
                         ) : (
-                          <button onClick={() => { setCompletedTasks(prev => { const s = new Set(prev); s.delete(task.id); return s; }); setSkippedTasks(prev => { const s = new Set(prev); s.delete(task.id); return s; }); }}
+                          <button onClick={() => undoTask(task.id)}
                             className="shrink-0 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors">
                             Undo
                           </button>

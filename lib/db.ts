@@ -837,3 +837,24 @@ export async function updateResource(id: string, updates: Partial<Resource>): Pr
 export async function deleteResource(id: string): Promise<void> {
   await supabase.from("resources").delete().eq("id", id);
 }
+
+// ─── Candidate portal data ────────────────────────────────────────────────────
+
+export async function getPortalData(candidateId: string): Promise<Record<string, unknown>> {
+  const { data, error } = await supabase
+    .from("candidates")
+    .select("portal_data")
+    .eq("id", candidateId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data?.portal_data as Record<string, unknown>) ?? {};
+}
+
+export async function savePortalDataKey(candidateId: string, key: string, value: unknown): Promise<void> {
+  const current = await getPortalData(candidateId);
+  const { error } = await supabase
+    .from("candidates")
+    .update({ portal_data: { ...current, [key]: value } })
+    .eq("id", candidateId);
+  if (error) throw error;
+}
