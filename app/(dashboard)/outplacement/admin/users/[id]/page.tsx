@@ -434,7 +434,7 @@ export default function TeamMemberProfilePage() {
         fetch(`/api/users/${userId}`),
         fetch("/api/candidates"),
       ]);
-      if (!userRes.ok) { router.push("/outplacement/admin/users"); return; }
+      if (!userRes.ok) { router.push(isAdmin ? "/outplacement/admin/users" : "/outplacement/members"); return; }
       const data = await userRes.json();
       setUser(data);
       if (data.notificationPreferences) {
@@ -495,8 +495,8 @@ export default function TeamMemberProfilePage() {
   return (
     <div className="p-6 space-y-6">
       {/* Back */}
-      <Link href="/outplacement/admin/users" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
-        <ArrowLeft className="h-4 w-4" /> Back to User Management
+      <Link href={isAdmin ? "/outplacement/admin/users" : "/outplacement/members"} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+        <ArrowLeft className="h-4 w-4" /> {isAdmin ? "Back to User Management" : "Back to Members"}
       </Link>
 
       {/* Header */}

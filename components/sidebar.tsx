@@ -6,6 +6,7 @@ import { useSession, signOut } from "next-auth/react";
 import {
   LayoutDashboard,
   Users,
+  UsersRound,
   Search,
   ShieldCheck,
   UserCircle2,
@@ -38,6 +39,7 @@ const navSections: NavSection[] = [
       { label: "My Dashboard", href: "/outplacement/my-dashboard", icon: UserCircle2 },
       { label: "Candidates", href: "/outplacement/candidates", icon: Users },
       { label: "Sessions", href: "/outplacement/sessions", icon: CalendarDays },
+      { label: "Members", href: "/outplacement/members", icon: UsersRound },
       { label: "Headhunters", href: "/outplacement/headhunters", icon: Search },
       { label: "Resources", href: "/outplacement/resources", icon: BookOpen },
     ],
