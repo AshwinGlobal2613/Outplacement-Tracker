@@ -418,6 +418,8 @@ export default function TeamMemberProfilePage() {
 
   const isAdmin = session?.user?.role === "admin";
   const isSelf = session?.user?.id === userId;
+  // Members can view each other's profiles but only admins and the owner can edit
+  const canEdit = isAdmin || isSelf;
 
   useEffect(() => {
     if (status === "unauthenticated") { router.push("/login"); return; }
@@ -515,21 +517,27 @@ export default function TeamMemberProfilePage() {
               {p.bio ? (
                 <p className="max-w-xl text-sm text-muted-foreground leading-relaxed">{p.bio}</p>
               ) : (
-                <p className="text-sm text-muted-foreground/40 italic">No bio added yet — click Edit Profile to add one.</p>
+                <p className="text-sm text-muted-foreground/40 italic">
+                  {canEdit ? "No bio added yet — click Edit Profile to add one." : "No bio added yet."}
+                </p>
               )}
             </div>
           </div>
-          <div className="flex shrink-0 gap-2">
-            <button
-              onClick={() => setEditOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-transparent px-3.5 py-2 text-sm font-medium text-foreground hover:bg-sidebar-accent transition-colors"
-            >
-              <Pencil className="h-3.5 w-3.5" /> Edit Profile
-            </button>
-            <button className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity">
-              <UserPlus className="h-3.5 w-3.5" /> Assign Candidate
-            </button>
-          </div>
+          {canEdit && (
+            <div className="flex shrink-0 gap-2">
+              <button
+                onClick={() => setEditOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-transparent px-3.5 py-2 text-sm font-medium text-foreground hover:bg-sidebar-accent transition-colors"
+              >
+                <Pencil className="h-3.5 w-3.5" /> Edit Profile
+              </button>
+              {isAdmin && (
+                <button className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity">
+                  <UserPlus className="h-3.5 w-3.5" /> Assign Candidate
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -586,7 +594,7 @@ export default function TeamMemberProfilePage() {
           )}
 
           {/* Professional Background */}
-          <SectionCard title="Professional Background" icon={Briefcase} onEdit={() => setEditOpen(true)}>
+          <SectionCard title="Professional Background" icon={Briefcase} onEdit={canEdit ? () => setEditOpen(true) : undefined}>
             <div className="space-y-5">
               <InfoRow label="Years of Experience" value={p.yearsExperience ? `${p.yearsExperience} years` : undefined} empty="Not set" />
 
@@ -692,7 +700,7 @@ export default function TeamMemberProfilePage() {
       </div>
 
       {/* Edit Modal */}
-      {editOpen && user && (
+      {editOpen && user && canEdit && (
         <EditProfileModal
           user={user}
           onClose={() => setEditOpen(false)}
