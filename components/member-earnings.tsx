@@ -28,8 +28,6 @@ const PROGRAMME_STATUS: Record<string, string> = {
   completed: "Completed",
   declined: "Declined",
 };
-const candidateLabel = (c: CandidateOption) =>
-  `${c.candidateName}${c.clientName ? ` — ${c.clientName}` : ""} · ${PROGRAMME_STATUS[c.status] ?? c.status}`;
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d: string) =>
@@ -136,9 +134,19 @@ function EntryModal({
             <label className="text-sm font-medium text-foreground">Candidate programme</label>
             <select value={candidateId} onChange={(e) => setCandidateId(e.target.value)} className={input}>
               <option value="">Select a candidate…</option>
-              {assigned.map((c) => (
-                <option key={c.id} value={c.id}>{candidateLabel(c)}</option>
-              ))}
+              {Object.keys(PROGRAMME_STATUS).map((st) => {
+                const group = assigned.filter((c) => c.status === st);
+                if (group.length === 0) return null;
+                return (
+                  <optgroup key={st} label={`${PROGRAMME_STATUS[st]} (${group.length})`}>
+                    {group.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.candidateName}{c.clientName ? ` — ${c.clientName}` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
               {/* Keep the current candidate selectable when editing, even if the list failed to load */}
               {entry && !assigned.some((c) => c.id === entry.candidateId) && (
                 <option value={entry.candidateId}>{entry.candidateName}</option>
