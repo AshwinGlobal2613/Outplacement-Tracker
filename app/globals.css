@@ -223,3 +223,21 @@
   from { transform: rotateY(0deg); }
   to   { transform: rotateY(360deg); }
 }
+
+/* The app is dark-only: render native date/time pickers (icon + popup) in their
+   dark variant so the calendar icon is white instead of black. */
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"],
+input[type="month"],
+input[type="week"] {
+  color-scheme: dark;
+}
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="week"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.85;
+}
