@@ -18,7 +18,18 @@ interface CandidateOption {
   clientName: string;
   leadCoach: string;
   support: string;
+  status: string;
 }
+
+const PROGRAMME_STATUS: Record<string, string> = {
+  referred: "Referred",
+  candidate_reached: "Candidate reached",
+  active: "Active",
+  completed: "Completed",
+  declined: "Declined",
+};
+const candidateLabel = (c: CandidateOption) =>
+  `${c.candidateName}${c.clientName ? ` — ${c.clientName}` : ""} · ${PROGRAMME_STATUS[c.status] ?? c.status}`;
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d: string) =>
@@ -70,8 +81,8 @@ function EntryModal({
       .catch(() => setCandidates([]));
   }, []);
 
-  // Candidates this member is assigned to (same first-name/full-name rule used elsewhere) go first.
-  const { assigned, others } = useMemo(() => {
+  // Only candidates this member is assigned to (same first-name/full-name rule used elsewhere).
+  const assigned = useMemo(() => {
     const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
     const full = norm(memberName);
     const isAssigned = (c: CandidateOption) =>
@@ -80,7 +91,7 @@ function EntryModal({
         .filter(Boolean)
         .some((a) => full === a || full.startsWith(a + " "));
     const sorted = [...candidates].sort((a, b) => a.candidateName.localeCompare(b.candidateName));
-    return { assigned: sorted.filter(isAssigned), others: sorted.filter((c) => !isAssigned(c)) };
+    return sorted.filter(isAssigned);
   }, [candidates, memberName]);
 
   async function save() {
@@ -125,23 +136,17 @@ function EntryModal({
             <label className="text-sm font-medium text-foreground">Candidate programme</label>
             <select value={candidateId} onChange={(e) => setCandidateId(e.target.value)} className={input}>
               <option value="">Select a candidate…</option>
-              {assigned.length > 0 && (
-                <optgroup label={`Assigned to ${memberName.split(" ")[0]}`}>
-                  {assigned.map((c) => (
-                    <option key={c.id} value={c.id}>{c.candidateName}{c.clientName ? ` — ${c.clientName}` : ""}</option>
-                  ))}
-                </optgroup>
-              )}
-              <optgroup label={assigned.length > 0 ? "All other candidates" : "All candidates"}>
-                {others.map((c) => (
-                  <option key={c.id} value={c.id}>{c.candidateName}{c.clientName ? ` — ${c.clientName}` : ""}</option>
-                ))}
-              </optgroup>
+              {assigned.map((c) => (
+                <option key={c.id} value={c.id}>{candidateLabel(c)}</option>
+              ))}
               {/* Keep the current candidate selectable when editing, even if the list failed to load */}
-              {entry && !candidates.some((c) => c.id === entry.candidateId) && (
+              {entry && !assigned.some((c) => c.id === entry.candidateId) && (
                 <option value={entry.candidateId}>{entry.candidateName}</option>
               )}
             </select>
+            {candidates.length > 0 && assigned.length === 0 && !entry && (
+              <p className="text-xs text-muted-foreground">No candidates are assigned to {memberName.split(" ")[0]} yet.</p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
