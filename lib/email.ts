@@ -196,6 +196,40 @@ export async function sendCandidateAssignedEmail(
   `));
 }
 
+// ─── Earnings ─────────────────────────────────────────────────────────────────
+
+function escapeHtml(v: string): string {
+  return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export async function sendEarningAddedEmail(
+  to: string, name: string, memberId: string,
+  e: { candidateName: string; roleLabel: string; amount: string; status: "pending" | "paid"; date: string; note: string }
+): Promise<void> {
+  const profileUrl = `${BASE_URL}/outplacement/admin/users/${memberId}`;
+  const statusHtml = e.status === "paid"
+    ? `<span style="color:#34d399;font-weight:600;">Paid</span>`
+    : `<span style="color:#fbbf24;font-weight:600;">Pending</span>`;
+  const rows: [string, string][] = [
+    ["Candidate programme", `<strong>${escapeHtml(e.candidateName)}</strong>`],
+    ["Your role", escapeHtml(e.roleLabel)],
+    ["Amount", `<strong style="color:#BE3758;">${escapeHtml(e.amount)}</strong>`],
+    ["Status", statusHtml],
+    [e.status === "paid" ? "Date paid" : "Due date", escapeHtml(e.date)],
+  ];
+  if (e.note) rows.push(["Note", escapeHtml(e.note)]);
+  await sendEmail(to, `New earning recorded — ${e.candidateName}`, layout(`
+    <h2 style="color:#BE3758;margin:0 0 6px;font-size:22px;">New Earning Recorded</h2>
+    <p style="color:#9C889B;margin:0 0 24px;font-size:14px;line-height:1.6;">
+      Hi <strong style="color:#f0eaf5;">${escapeHtml(name)}</strong>, an earning has been added to your tracker.
+    </p>
+    ${detailsTable(rows)}
+    ${ctaButton("View My Earnings", profileUrl)}
+    ${divider()}
+    <p style="color:#475569;font-size:12px;margin:0;">Open the Earnings tab on your profile to see your full tracker. If something looks wrong, please contact your administrator.</p>
+  `));
+}
+
 // ─── Welcome ──────────────────────────────────────────────────────────────────
 
 export async function sendWelcomeEmail(to: string, name: string): Promise<void> {

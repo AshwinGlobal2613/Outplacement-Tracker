@@ -222,6 +222,7 @@ export function MemberEarningsTab({
 }) {
   const [entries, setEntries] = useState<MemberEarning[] | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [modal, setModal] = useState<{ entry: MemberEarning | null } | null>(null);
 
   useEffect(() => {
@@ -286,6 +287,12 @@ export function MemberEarningsTab({
     <div className="space-y-5">
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">{error}</div>
+      )}
+      {notice && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground">
+          <span>{notice}</span>
+          <button onClick={() => setNotice("")} className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
+        </div>
       )}
 
       {/* Summary — one row of cards per currency, so currencies are never added together */}
@@ -399,7 +406,14 @@ export function MemberEarningsTab({
           memberName={memberName}
           entry={modal.entry}
           onClose={() => setModal(null)}
-          onSaved={upsert}
+          onSaved={(saved) => {
+            const { emailSent, ...entry } = saved as MemberEarning & { emailSent?: boolean };
+            upsert(entry);
+            // emailSent is only present when a new entry was created
+            if (emailSent !== undefined) {
+              setNotice(emailSent ? `Saved. ${memberName.split(" ")[0]} has been emailed.` : `Saved, but the email to ${memberName.split(" ")[0]} could not be sent.`);
+            }
+          }}
         />
       )}
     </div>

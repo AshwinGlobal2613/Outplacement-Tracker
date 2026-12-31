@@ -3,7 +3,8 @@ import { getServerSession } from "next-auth";
 import { v4 as uuidv4 } from "uuid";
 import { authOptions } from "@/lib/auth";
 import { getUserById, getCandidateById, getEarningsForUser, createEarning } from "@/lib/db";
-import { parseEarningInput } from "@/lib/earnings";
+import { parseEarningInput, formatMoney, EARNING_ROLES } from "@/lib/earnings";
+import { sendEarningAddedEmail } from "@/lib/email";
 
 // Earnings are private: only admins and the member themselves can read them,
 // and only admins can add or change entries.
@@ -53,7 +54,25 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       note: input.note ?? "",
       createdBy: session.user.id,
     });
-    return NextResponse.json(entry, { status: 201 });
+
+    // Tell the member. A failed email must not undo the saved entry, but the admin is told.
+    let emailSent = false;
+    if (!user.disabled && user.email) {
+      try {
+        await sendEarningAddedEmail(user.email, user.name, user.id, {
+          candidateName: entry.candidateName,
+          roleLabel: EARNING_ROLES.find((r) => r.value === entry.role)?.label ?? entry.role,
+          amount: formatMoney(entry.amount, entry.currency),
+          status: entry.status,
+          date: new Date(entry.entryDate + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
+          note: entry.note,
+        });
+        emailSent = !!process.env.RESEND_API_KEY;
+      } catch (err) {
+        console.error("[POST earnings] email failed:", err instanceof Error ? err.message : err);
+      }
+    }
+    return NextResponse.json({ ...entry, emailSent }, { status: 201 });
   } catch (err) {
     console.error("[POST earnings]", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Could not save entry" }, { status: 500 });
