@@ -339,6 +339,26 @@ export interface Candidate {
   updatedBy: string | null;
 }
 
+export type EarningStatus = "pending" | "paid";
+export type EarningRole = "lead_coach" | "support" | "other";
+
+// One payment (or instalment) a staff member earns on a candidate programme.
+export interface MemberEarning {
+  id: string;
+  userId: string;
+  candidateId: string;
+  candidateName: string;
+  role: EarningRole;
+  amount: number;
+  currency: string;
+  status: EarningStatus;
+  entryDate: string; // YYYY-MM-DD
+  note: string;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Lists {
   partners: string[];
   clients: string[];

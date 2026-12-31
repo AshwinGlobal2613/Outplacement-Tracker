@@ -10,6 +10,7 @@ import {
   Lists,
   PasswordResetToken,
   Resource,
+  MemberEarning,
 } from "./types";
 
 // ─── Mappers: DB row (snake_case) → TypeScript type (camelCase) ───────────────
@@ -857,4 +858,93 @@ export async function savePortalDataKey(candidateId: string, key: string, value:
     .update({ portal_data: { ...current, [key]: value } })
     .eq("id", candidateId);
   if (error) throw error;
+}
+
+// ─── Member earnings ──────────────────────────────────────────────────────────
+
+function toEarning(r: Record<string, unknown>): MemberEarning {
+  return {
+    id: r.id as string,
+    userId: r.user_id as string,
+    candidateId: r.candidate_id as string,
+    candidateName: (r.candidate_name as string) ?? "",
+    role: (r.role as MemberEarning["role"]) ?? "lead_coach",
+    amount: Number(r.amount ?? 0),
+    currency: (r.currency as string) ?? "AED",
+    status: (r.status as MemberEarning["status"]) ?? "pending",
+    entryDate: String(r.entry_date ?? "").slice(0, 10),
+    note: (r.note as string) ?? "",
+    createdBy: (r.created_by as string) ?? null,
+    createdAt: r.created_at as string,
+    updatedAt: r.updated_at as string,
+  };
+}
+
+export async function getEarningsForUser(userId: string): Promise<MemberEarning[]> {
+  const { data, error } = await supabase
+    .from("member_earnings")
+    .select("*")
+    .eq("user_id", userId)
+    .order("entry_date", { ascending: false })
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => toEarning(r as Record<string, unknown>));
+}
+
+export async function createEarning(e: Omit<MemberEarning, "createdAt" | "updatedAt">): Promise<MemberEarning> {
+  const { data, error } = await supabase
+    .from("member_earnings")
+    .insert({
+      id: e.id,
+      user_id: e.userId,
+      candidate_id: e.candidateId,
+      candidate_name: e.candidateName,
+      role: e.role,
+      amount: e.amount,
+      currency: e.currency,
+      status: e.status,
+      entry_date: e.entryDate,
+      note: e.note,
+      created_by: e.createdBy,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toEarning(data as Record<string, unknown>);
+}
+
+export async function updateEarning(
+  id: string,
+  userId: string,
+  u: Partial<Pick<MemberEarning, "candidateId" | "candidateName" | "role" | "amount" | "currency" | "status" | "entryDate" | "note">>
+): Promise<MemberEarning | null> {
+  const db: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (u.candidateId !== undefined) db.candidate_id = u.candidateId;
+  if (u.candidateName !== undefined) db.candidate_name = u.candidateName;
+  if (u.role !== undefined) db.role = u.role;
+  if (u.amount !== undefined) db.amount = u.amount;
+  if (u.currency !== undefined) db.currency = u.currency;
+  if (u.status !== undefined) db.status = u.status;
+  if (u.entryDate !== undefined) db.entry_date = u.entryDate;
+  if (u.note !== undefined) db.note = u.note;
+  const { data, error } = await supabase
+    .from("member_earnings")
+    .update(db)
+    .eq("id", id)
+    .eq("user_id", userId) // an entry can only be changed through the member it belongs to
+    .select()
+    .maybeSingle();
+  if (error) throw error;
+  return data ? toEarning(data as Record<string, unknown>) : null;
+}
+
+export async function deleteEarning(id: string, userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("member_earnings")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select("id");
+  if (error) throw error;
+  return (data ?? []).length > 0;
 }

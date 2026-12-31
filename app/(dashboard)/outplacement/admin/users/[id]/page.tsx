@@ -20,8 +20,11 @@ import {
   X,
   Plus,
   Save,
+  Wallet,
+  User as UserIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MemberEarningsTab } from "@/components/member-earnings";
 
 /* ─── Types ──────────────────────────────────────────────────── */
 type UserRole = "admin" | "team_member" | "candidate";
@@ -406,6 +409,7 @@ export default function TeamMemberProfilePage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
+  const [tab, setTab] = useState<"overview" | "earnings">("overview");
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>(DEFAULT_NOTIF_PREFS);
   const [notifSaving, setNotifSaving] = useState(false);
   const [totalSessions, setTotalSessions] = useState<number | null>(null);
@@ -420,6 +424,8 @@ export default function TeamMemberProfilePage() {
   const isSelf = session?.user?.id === userId;
   // Members can view each other's profiles but only admins and the owner can edit
   const canEdit = isAdmin || isSelf;
+  // Earnings are private to admins and the member themselves
+  const showTabs = isAdmin || isSelf;
 
   useEffect(() => {
     if (status === "unauthenticated") { router.push("/login"); return; }
@@ -553,7 +559,35 @@ export default function TeamMemberProfilePage() {
         ))}
       </div>
 
+      {/* Tabs — admins and the member themselves only */}
+      {showTabs && (
+        <div className="flex gap-1 border-b border-border">
+          {([
+            { id: "overview", label: "Overview", icon: UserIcon },
+            { id: "earnings", label: "Earnings", icon: Wallet },
+          ] as const).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              className={cn(
+                "-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors",
+                tab === id
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Icon className="h-4 w-4" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showTabs && tab === "earnings" && (
+        <MemberEarningsTab memberId={user.id} memberName={user.name} isAdmin={isAdmin} />
+      )}
+
       {/* Two-column layout */}
+      {(!showTabs || tab === "overview") && (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_380px]">
         {/* Left */}
         <div className="space-y-5">
@@ -698,6 +732,7 @@ export default function TeamMemberProfilePage() {
           </div>
         )}
       </div>
+      )}
 
       {/* Edit Modal */}
       {editOpen && user && canEdit && (
