@@ -216,8 +216,8 @@ export async function sendEarningAddedEmail(
     ["Your role", escapeHtml(e.roleLabel)],
     ["Amount", `<strong style="color:#BE3758;">${escapeHtml(e.amount)}</strong>`],
     ["Status", statusHtml],
-    [e.status === "paid" ? "Date paid" : "Due date", escapeHtml(e.date)],
   ];
+  if (e.status === "paid") rows.push(["Date paid", escapeHtml(e.date)]);
   const noteLines = [e.note ? escapeHtml(e.note) : "", e.status === "pending" ? `<em>${escapeHtml(ESTIMATE_PAYOUT_NOTE)}</em>` : ""].filter(Boolean);
   if (noteLines.length) rows.push(["Note", noteLines.join("<br>")]);
   await sendEmail(to, `New earning recorded — ${e.candidateName}`, layout(`

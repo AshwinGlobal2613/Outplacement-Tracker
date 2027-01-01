@@ -238,10 +238,12 @@ function EntryModal({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">{status === "paid" ? "Date paid" : "Due date"}</label>
-            <input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} className={input} />
-          </div>
+          {status === "paid" && (
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-foreground">Date paid</label>
+              <input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} className={input} />
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Note <span className="font-normal text-muted-foreground">(optional)</span></label>
@@ -416,7 +418,7 @@ export function MemberEarningsTab({
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border/60 text-left text-xs uppercase tracking-wider text-muted-foreground">
-                        <th className="px-5 py-2.5 font-medium">Date</th>
+                        <th className="px-5 py-2.5 font-medium">Date paid</th>
                         <th className="px-3 py-2.5 font-medium">Role</th>
                         <th className="px-3 py-2.5 text-right font-medium">Amount</th>
                         <th className="px-3 py-2.5 font-medium">Status</th>
@@ -427,7 +429,7 @@ export function MemberEarningsTab({
                     <tbody className="divide-y divide-border/50">
                       {g.rows.map((e) => (
                         <tr key={e.id}>
-                          <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{fmtDate(e.entryDate)}</td>
+                          <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{e.status === "paid" ? fmtDate(e.entryDate) : "—"}</td>
                           <td className="whitespace-nowrap px-3 py-3 text-foreground">{roleLabel(e.role)}</td>
                           <td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums text-foreground">{formatMoney(e.amount, e.currency)}</td>
                           <td className="px-3 py-3">
