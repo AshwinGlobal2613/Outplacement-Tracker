@@ -73,7 +73,7 @@ function EntryModal({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("/api/candidates")
+    fetch("/api/candidates", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .then((list: CandidateOption[]) => setCandidates(Array.isArray(list) ? list : []))
       .catch(() => setCandidates([]));

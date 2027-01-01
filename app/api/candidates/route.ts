@@ -13,6 +13,9 @@ import { notifyUser } from "@/lib/notify";
 import { Candidate } from "@/lib/types";
 import { sendCandidateAssignedEmail } from "@/lib/email";
 
+// Always read live data; never serve a copy cached at build/deploy time.
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const candidates = await getCandidates();

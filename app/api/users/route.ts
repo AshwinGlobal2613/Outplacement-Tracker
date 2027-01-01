@@ -6,6 +6,9 @@ import { authOptions } from "@/lib/auth";
 import { createUser, getUserByEmail, getUsers } from "@/lib/db";
 import { sendInviteEmail } from "@/lib/email";
 
+// Always read live data; never serve a copy cached at build/deploy time.
+export const dynamic = "force-dynamic";
+
 function generateTempPassword(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#";
   let pwd = "";
