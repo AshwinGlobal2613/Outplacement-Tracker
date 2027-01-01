@@ -9,6 +9,7 @@ import {
   EARNING_CURRENCIES,
   EARNING_ROLES,
   EARNING_STATUSES,
+  ESTIMATE_PAYOUT_NOTE,
   formatMoney,
   totalsByCurrency,
 } from "@/lib/earnings";
@@ -245,6 +246,9 @@ function EntryModal({
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Note <span className="font-normal text-muted-foreground">(optional)</span></label>
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="e.g. Instalment 1 of 2" className={input} />
+            {status === "pending" && (
+              <p className="text-xs italic text-muted-foreground">Added automatically to the notes: &ldquo;{ESTIMATE_PAYOUT_NOTE}&rdquo;</p>
+            )}
           </div>
         </div>
 
@@ -435,7 +439,11 @@ export function MemberEarningsTab({
                               <StatusPill status={e.status} />
                             )}
                           </td>
-                          <td className="max-w-[16rem] truncate px-3 py-3 text-muted-foreground" title={e.note}>{e.note || "—"}</td>
+                          <td className="max-w-[18rem] px-3 py-3 text-muted-foreground">
+                            {e.note && <p className="break-words">{e.note}</p>}
+                            {e.status === "pending" && <p className="text-xs italic text-amber-400/90">{ESTIMATE_PAYOUT_NOTE}</p>}
+                            {!e.note && e.status !== "pending" && "—"}
+                          </td>
                           {isAdmin && (
                             <td className="whitespace-nowrap px-5 py-3 text-right">
                               <button onClick={() => setModal({ entry: e })} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground" title="Edit">

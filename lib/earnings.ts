@@ -11,6 +11,10 @@ export const EARNING_STATUSES: { value: EarningStatus; label: string }[] = [
   { value: "paid", label: "Paid" },
 ];
 
+// Standing line shown in the notes of every earning that has not been paid out yet.
+// Once the earning is marked Paid the amount is final, so the line is dropped.
+export const ESTIMATE_PAYOUT_NOTE = "Estimate payout, final amount to be updated at the time of release";
+
 export interface EarningInput {
   candidateIds?: string[];
   role?: EarningRole;

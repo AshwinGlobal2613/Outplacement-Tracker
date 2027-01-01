@@ -1,4 +1,5 @@
 import type { Session } from "./types";
+import { ESTIMATE_PAYOUT_NOTE } from "./earnings";
 
 const FROM     = `"Global Management Consultants" <${process.env.SMTP_FROM || "team@global-dubai.com"}>`;
 const BASE_URL = (process.env.NEXTAUTH_URL || "https://outplacement-tracker-drab.vercel.app").replace(/\/login$/, "");
@@ -217,7 +218,8 @@ export async function sendEarningAddedEmail(
     ["Status", statusHtml],
     [e.status === "paid" ? "Date paid" : "Due date", escapeHtml(e.date)],
   ];
-  if (e.note) rows.push(["Note", escapeHtml(e.note)]);
+  const noteLines = [e.note ? escapeHtml(e.note) : "", e.status === "pending" ? `<em>${escapeHtml(ESTIMATE_PAYOUT_NOTE)}</em>` : ""].filter(Boolean);
+  if (noteLines.length) rows.push(["Note", noteLines.join("<br>")]);
   await sendEmail(to, `New earning recorded — ${e.candidateName}`, layout(`
     <h2 style="color:#BE3758;margin:0 0 6px;font-size:22px;">New Earning Recorded</h2>
     <p style="color:#9C889B;margin:0 0 24px;font-size:14px;line-height:1.6;">
