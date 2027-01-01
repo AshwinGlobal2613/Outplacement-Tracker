@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { authOptions } from "@/lib/auth";
 import { getUserById, updateUser, deleteUser, getCandidateById } from "@/lib/db";
 import type { User } from "@/lib/types";
+import { assignedRole } from "@/lib/assignment";
 
 // A candidate's assigned team is the lead coach and support names on their record
 // (free text, support may list several people, often just a first name such as
@@ -13,12 +14,7 @@ async function isAssignedTeamMember(candidateId: string | undefined, target: Use
   if (target.role !== "admin" && target.role !== "team_member") return false;
   const candidate = await getCandidateById(candidateId);
   if (!candidate) return false;
-  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-  const assigned = [candidate.leadCoach, ...(candidate.support ?? "").split(/[,;&/]|\band\b/i)]
-    .map(norm)
-    .filter(Boolean);
-  const full = norm(target.name);
-  return assigned.some((a) => full === a || full.startsWith(a + " "));
+  return assignedRole(candidate, target.name) !== null;
 }
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, X, Save, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { assignedRole } from "@/lib/assignment";
 import type { MemberEarning, EarningRole, EarningStatus } from "@/lib/types";
 import {
   EARNING_CURRENCIES,
@@ -79,18 +80,22 @@ function EntryModal({
       .catch(() => setCandidates([]));
   }, []);
 
-  // Only candidates this member is assigned to (same first-name/full-name rule used elsewhere).
-  const assigned = useMemo(() => {
-    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-    const full = norm(memberName);
-    const isAssigned = (c: CandidateOption) =>
-      [c.leadCoach, ...(c.support ?? "").split(/[,;&/]|\band\b/i)]
-        .map(norm)
-        .filter(Boolean)
-        .some((a) => full === a || full.startsWith(a + " "));
-    const sorted = [...candidates].sort((a, b) => a.candidateName.localeCompare(b.candidateName));
-    return sorted.filter(isAssigned);
-  }, [candidates, memberName]);
+  // Only candidates this member is assigned to (as lead coach or support), sorted by name.
+  const assigned = useMemo(
+    () =>
+      candidates
+        .filter((c) => assignedRole(c, memberName) !== null)
+        .sort((x, y) => x.candidateName.localeCompare(y.candidateName)),
+    [candidates, memberName]
+  );
+
+  // Picking a candidate pre-fills the member's role on that programme (still editable).
+  function pickCandidate(id: string) {
+    setCandidateId(id);
+    const c = candidates.find((x) => x.id === id);
+    const r = c ? assignedRole(c, memberName) : null;
+    if (r && !entry) setRole(r);
+  }
 
   async function save() {
     setError("");
@@ -132,7 +137,7 @@ function EntryModal({
           )}
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Candidate programme</label>
-            <select value={candidateId} onChange={(e) => setCandidateId(e.target.value)} className={input}>
+            <select value={candidateId} onChange={(e) => pickCandidate(e.target.value)} className={input}>
               <option value="">Select a candidate…</option>
               {Object.keys(PROGRAMME_STATUS).map((st) => {
                 const group = assigned.filter((c) => c.status === st);
