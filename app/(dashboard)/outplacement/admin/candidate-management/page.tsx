@@ -71,6 +71,11 @@ export default function CandidateManagementPage() {
   const [dismissedAlerts, setDismissedAlerts] = useState<Set<string>>(new Set());
   // Asks for the invoice date when an invoice is marked Raised (or its date is edited)
   const [invoicePrompt, setInvoicePrompt] = useState<{ id: string; name: string; date: string | null } | null>(null);
+  // Multi-select for bulk status changes
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkInvoicePrompt, setBulkInvoicePrompt] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Filters
   const [search,         setSearch]         = useState("");
@@ -119,6 +124,67 @@ export default function CandidateManagementPage() {
   function clearFilters() {
     setSearch(""); setFilterClient(""); setFilterPartner(""); setFilterStatus("");
     setFilterLevel(""); setFilterInvoice(""); setFilterCosting(""); setFilterDisc(""); setFilterInactive(false);
+  }
+
+  // Bulk actions only ever apply to rows that are currently visible
+  const selectedIds = filtered.filter((c) => selected.has(c.id)).map((c) => c.id);
+  const allVisibleSelected = filtered.length > 0 && selectedIds.length === filtered.length;
+
+  function toggleSelected(id: string) {
+    setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
+  function toggleAllVisible() {
+    setSelected(allVisibleSelected ? new Set() : new Set(filtered.map((c) => c.id)));
+  }
+
+  async function applyBulk(patch: { invoiceStatus?: InvoiceStatus; invoiceDate?: string; costingStatus?: CostingStatus }): Promise<boolean> {
+    const ids = selectedIds;
+    setBulkBusy(true);
+    setBulkNotice(null);
+    try {
+      const res = await fetch("/api/candidates/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, ...patch }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBulkNotice({ ok: false, text: data.error ?? "Could not update the selected candidates." });
+        return false;
+      }
+      const done = new Set<string>(data.ids ?? ids);
+      setCandidates((prev) => prev.map((c) => {
+        if (!done.has(c.id)) return c;
+        const next = { ...c };
+        if (patch.invoiceStatus) {
+          next.invoiceStatus = patch.invoiceStatus;
+          if (patch.invoiceStatus === "Raised") next.invoiceDate = patch.invoiceDate ?? null;
+          else if (patch.invoiceStatus === "Not Raised") next.invoiceDate = null;
+        }
+        if (patch.costingStatus) next.costingStatus = patch.costingStatus;
+        return next;
+      }));
+      const what = patch.invoiceStatus ? `Invoice set to ${patch.invoiceStatus}` : `Costing set to ${patch.costingStatus}`;
+      setBulkNotice({ ok: true, text: `${what} for ${data.updated} candidate${data.updated === 1 ? "" : "s"}.` });
+      setSelected(new Set());
+      return true;
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  function bulkInvoice(v: string) {
+    if (!v) return;
+    if (v === "Raised") { setBulkInvoicePrompt(true); return; }
+    if (confirm(`Set invoice to "${v}" for ${selectedIds.length} candidate${selectedIds.length === 1 ? "" : "s"}?${v === "Not Raised" ? " This also clears their invoice dates." : ""}`)) {
+      applyBulk({ invoiceStatus: v as InvoiceStatus });
+    }
+  }
+  function bulkCosting(v: string) {
+    if (!v) return;
+    if (confirm(`Set costing to "${v}" for ${selectedIds.length} candidate${selectedIds.length === 1 ? "" : "s"}?`)) {
+      applyBulk({ costingStatus: v as CostingStatus });
+    }
   }
 
   useEffect(() => {
@@ -228,6 +294,17 @@ export default function CandidateManagementPage() {
       >
         <div />
       </PageHeader>
+
+      {bulkInvoicePrompt && (
+        <InvoiceDateModal
+          candidateName={`the ${selectedIds.length} selected candidate${selectedIds.length === 1 ? "" : "s"}`}
+          onCancel={() => setBulkInvoicePrompt(false)}
+          onConfirm={async (date) => {
+            const ok = await applyBulk({ invoiceStatus: "Raised", invoiceDate: date });
+            if (ok) setBulkInvoicePrompt(false);
+          }}
+        />
+      )}
 
       {invoicePrompt && (
         <InvoiceDateModal
@@ -392,10 +469,49 @@ export default function CandidateManagementPage() {
         </div>
       )}
 
+      {bulkNotice && (
+        <div className={cn("flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm",
+          bulkNotice.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : "border-rose-500/30 bg-rose-500/10 text-rose-400")}>
+          <span>{bulkNotice.text}</span>
+          <button onClick={() => setBulkNotice(null)}><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
       {/* Table + slide-over */}
       <div className="relative flex gap-0 overflow-hidden rounded-xl border border-border bg-card">
         {/* Table */}
         <div className={cn("flex-1 overflow-x-auto transition-all duration-300", selectedId ? "min-w-0" : "")}>
+          {selectedIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 border-b border-primary/30 bg-primary/10 px-4 py-2.5">
+              <span className="text-sm font-semibold text-primary">{selectedIds.length} selected</span>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Invoice
+                <select
+                  value=""
+                  disabled={bulkBusy}
+                  onChange={(e) => bulkInvoice(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none disabled:opacity-50"
+                >
+                  <option value="">Set status…</option>
+                  {INVOICE_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Costing
+                <select
+                  value=""
+                  disabled={bulkBusy}
+                  onChange={(e) => bulkCosting(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none disabled:opacity-50"
+                >
+                  <option value="">Set status…</option>
+                  {COSTING_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </label>
+              {bulkBusy && <span className="text-xs text-muted-foreground">Updating…</span>}
+              <button onClick={() => setSelected(new Set())} className="ml-auto text-xs font-medium text-muted-foreground hover:text-foreground">Clear selection</button>
+            </div>
+          )}
           <div className="flex items-center gap-2 border-b border-border bg-sidebar/50 px-4 py-3">
             <ShieldCheck className="h-4 w-4 text-primary" />
             <span className="text-sm font-semibold text-foreground">All Candidates — Admin View</span>
@@ -406,6 +522,16 @@ export default function CandidateManagementPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-sidebar/30">
+                <th className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all visible candidates"
+                    checked={allVisibleSelected}
+                    ref={(el) => { if (el) el.indeterminate = selectedIds.length > 0 && !allVisibleSelected; }}
+                    onChange={toggleAllVisible}
+                    className="h-4 w-4 cursor-pointer accent-[hsl(var(--primary))]"
+                  />
+                </th>
                 {["Candidate", "Partner", "Client", "Level", "Status", "Start Date", "End Date", "DiSC", "Invoice", "Costing", "Notes"].map((h) => (
                   <th key={h} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap">{h}</th>
                 ))}
@@ -415,7 +541,7 @@ export default function CandidateManagementPage() {
             <tbody className="divide-y divide-border">
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={12} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={13} className="px-4 py-12 text-center text-sm text-muted-foreground">
                     No candidates match the current filters.{" "}
                     <button onClick={clearFilters} className="text-primary hover:underline">Clear filters</button>
                   </td>
@@ -429,9 +555,18 @@ export default function CandidateManagementPage() {
                     "group cursor-pointer transition-colors",
                     selectedId === c.id
                       ? "bg-primary/10"
-                      : "hover:bg-sidebar-accent/40"
+                      : selected.has(c.id) ? "bg-primary/5" : "hover:bg-sidebar-accent/40"
                   )}
                 >
+                  <td className="w-10 px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${c.candidateName}`}
+                      checked={selected.has(c.id)}
+                      onChange={() => toggleSelected(c.id)}
+                      className="h-4 w-4 cursor-pointer accent-[hsl(var(--primary))]"
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5">
                       {staleAlerts.some(({ candidate }) => candidate.id === c.id) && (

@@ -950,3 +950,19 @@ export async function deleteEarning(id: string, userId: string): Promise<boolean
   if (error) throw error;
   return (data ?? []).length > 0;
 }
+
+// ─── Bulk admin status changes ────────────────────────────────────────────────
+
+export async function bulkUpdateAdminStatuses(
+  ids: string[],
+  updates: { invoiceStatus?: Candidate["invoiceStatus"]; invoiceDate?: string | null; costingStatus?: Candidate["costingStatus"] },
+  updatedBy: string
+): Promise<{ id: string; candidateName: string }[]> {
+  const db: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: updatedBy };
+  if (updates.invoiceStatus !== undefined) db.invoice_status = updates.invoiceStatus;
+  if (updates.invoiceDate !== undefined) db.invoice_date = updates.invoiceDate;
+  if (updates.costingStatus !== undefined) db.costing_status = updates.costingStatus;
+  const { data, error } = await supabase.from("candidates").update(db).in("id", ids).select("id, candidate_name");
+  if (error) throw error;
+  return (data ?? []).map((r) => ({ id: r.id as string, candidateName: (r.candidate_name as string) ?? "" }));
+}
