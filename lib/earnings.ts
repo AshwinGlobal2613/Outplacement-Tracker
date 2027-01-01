@@ -12,7 +12,7 @@ export const EARNING_STATUSES: { value: EarningStatus; label: string }[] = [
 ];
 
 export interface EarningInput {
-  candidateId?: string;
+  candidateIds?: string[];
   role?: EarningRole;
   amount?: number;
   currency?: string;
@@ -30,10 +30,16 @@ export function parseEarningInput(body: unknown, partial: boolean): Parsed {
   const b = body as Record<string, unknown>;
   const out: EarningInput = {};
 
-  if (b.candidateId !== undefined) {
-    if (typeof b.candidateId !== "string" || !b.candidateId) return { ok: false, error: "Choose a candidate" };
-    out.candidateId = b.candidateId;
-  } else if (!partial) return { ok: false, error: "Choose a candidate" };
+  // Accept candidateIds (array) or the legacy single candidateId
+  const rawIds = b.candidateIds !== undefined ? b.candidateIds : b.candidateId !== undefined ? [b.candidateId] : undefined;
+  if (rawIds !== undefined) {
+    if (!Array.isArray(rawIds) || rawIds.length === 0 || rawIds.some((x) => typeof x !== "string" || !x)) {
+      return { ok: false, error: "Choose at least one candidate" };
+    }
+    const unique = Array.from(new Set(rawIds as string[]));
+    if (unique.length > 25) return { ok: false, error: "Too many candidates (max 25)" };
+    out.candidateIds = unique;
+  } else if (!partial) return { ok: false, error: "Choose at least one candidate" };
 
   if (b.amount !== undefined) {
     const n = Number(b.amount);
@@ -88,4 +94,10 @@ export function totalsByCurrency(entries: MemberEarning[]): EarningTotals[] {
 
 export function formatMoney(amount: number, currency: string): string {
   return `${currency} ${amount.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+// "Ali", "Ali and Bo", "Ali, Bo and Cy"
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

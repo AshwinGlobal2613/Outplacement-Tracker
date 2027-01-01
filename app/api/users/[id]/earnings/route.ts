@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { v4 as uuidv4 } from "uuid";
 import { authOptions } from "@/lib/auth";
-import { getUserById, getCandidateById, getEarningsForUser, createEarning } from "@/lib/db";
-import { parseEarningInput, formatMoney, EARNING_ROLES } from "@/lib/earnings";
+import { getUserById, resolveCandidateRefs, getEarningsForUser, createEarning } from "@/lib/db";
+import { parseEarningInput, formatMoney, joinNames, EARNING_ROLES } from "@/lib/earnings";
 import { sendEarningAddedEmail } from "@/lib/email";
 
 // Earnings are private: only admins and the member themselves can read them,
@@ -37,15 +37,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const input = parsed.value;
 
-  const candidate = await getCandidateById(input.candidateId!);
-  if (!candidate) return NextResponse.json({ error: "Candidate not found" }, { status: 400 });
+  const candidates = await resolveCandidateRefs(input.candidateIds!);
+  if (!candidates) return NextResponse.json({ error: "Candidate not found" }, { status: 400 });
 
   try {
     const entry = await createEarning({
       id: `earn_${uuidv4().slice(0, 8)}`,
       userId: params.id,
-      candidateId: candidate.id,
-      candidateName: candidate.candidateName,
+      candidates,
       role: input.role ?? "lead_coach",
       amount: input.amount!,
       currency: input.currency ?? "AED",
@@ -60,7 +59,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (!user.disabled && user.email) {
       try {
         await sendEarningAddedEmail(user.email, user.name, user.id, {
-          candidateName: entry.candidateName,
+          candidateName: joinNames(entry.candidates.map((c) => c.name)),
+          multiple: entry.candidates.length > 1,
           roleLabel: EARNING_ROLES.find((r) => r.value === entry.role)?.label ?? entry.role,
           amount: formatMoney(entry.amount, entry.currency),
           status: entry.status,

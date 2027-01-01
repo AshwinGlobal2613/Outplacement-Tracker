@@ -204,14 +204,14 @@ function escapeHtml(v: string): string {
 
 export async function sendEarningAddedEmail(
   to: string, name: string, memberId: string,
-  e: { candidateName: string; roleLabel: string; amount: string; status: "pending" | "paid"; date: string; note: string }
+  e: { candidateName: string; multiple?: boolean; roleLabel: string; amount: string; status: "pending" | "paid"; date: string; note: string }
 ): Promise<void> {
   const profileUrl = `${BASE_URL}/outplacement/admin/users/${memberId}`;
   const statusHtml = e.status === "paid"
     ? `<span style="color:#34d399;font-weight:600;">Paid</span>`
     : `<span style="color:#fbbf24;font-weight:600;">Pending</span>`;
   const rows: [string, string][] = [
-    ["Candidate programme", `<strong>${escapeHtml(e.candidateName)}</strong>`],
+    [e.multiple ? "Candidate programmes" : "Candidate programme", `<strong>${escapeHtml(e.candidateName)}</strong>`],
     ["Your role", escapeHtml(e.roleLabel)],
     ["Amount", `<strong style="color:#BE3758;">${escapeHtml(e.amount)}</strong>`],
     ["Status", statusHtml],

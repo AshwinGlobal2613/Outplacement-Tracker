@@ -870,6 +870,10 @@ function toEarning(r: Record<string, unknown>): MemberEarning {
     userId: r.user_id as string,
     candidateId: r.candidate_id as string,
     candidateName: (r.candidate_name as string) ?? "",
+    candidates:
+      Array.isArray(r.candidates) && r.candidates.length > 0
+        ? (r.candidates as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name ?? "" }))
+        : [{ id: r.candidate_id as string, name: (r.candidate_name as string) ?? "" }],
     role: (r.role as MemberEarning["role"]) ?? "lead_coach",
     amount: Number(r.amount ?? 0),
     currency: (r.currency as string) ?? "AED",
@@ -893,14 +897,15 @@ export async function getEarningsForUser(userId: string): Promise<MemberEarning[
   return (data ?? []).map((r) => toEarning(r as Record<string, unknown>));
 }
 
-export async function createEarning(e: Omit<MemberEarning, "createdAt" | "updatedAt">): Promise<MemberEarning> {
+export async function createEarning(e: Omit<MemberEarning, "createdAt" | "updatedAt" | "candidateId" | "candidateName">): Promise<MemberEarning> {
   const { data, error } = await supabase
     .from("member_earnings")
     .insert({
       id: e.id,
       user_id: e.userId,
-      candidate_id: e.candidateId,
-      candidate_name: e.candidateName,
+      candidate_id: e.candidates[0].id,
+      candidate_name: e.candidates[0].name,
+      candidates: e.candidates,
       role: e.role,
       amount: e.amount,
       currency: e.currency,
@@ -918,11 +923,14 @@ export async function createEarning(e: Omit<MemberEarning, "createdAt" | "update
 export async function updateEarning(
   id: string,
   userId: string,
-  u: Partial<Pick<MemberEarning, "candidateId" | "candidateName" | "role" | "amount" | "currency" | "status" | "entryDate" | "note">>
+  u: Partial<Pick<MemberEarning, "candidates" | "role" | "amount" | "currency" | "status" | "entryDate" | "note">>
 ): Promise<MemberEarning | null> {
   const db: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (u.candidateId !== undefined) db.candidate_id = u.candidateId;
-  if (u.candidateName !== undefined) db.candidate_name = u.candidateName;
+  if (u.candidates !== undefined && u.candidates.length > 0) {
+    db.candidates = u.candidates;
+    db.candidate_id = u.candidates[0].id;
+    db.candidate_name = u.candidates[0].name;
+  }
   if (u.role !== undefined) db.role = u.role;
   if (u.amount !== undefined) db.amount = u.amount;
   if (u.currency !== undefined) db.currency = u.currency;
@@ -965,4 +973,13 @@ export async function bulkUpdateAdminStatuses(
   const { data, error } = await supabase.from("candidates").update(db).in("id", ids).select("id, candidate_name");
   if (error) throw error;
   return (data ?? []).map((r) => ({ id: r.id as string, candidateName: (r.candidate_name as string) ?? "" }));
+}
+
+// Resolve candidate ids to {id, name}, preserving the order given. Returns null if any id is unknown.
+export async function resolveCandidateRefs(ids: string[]): Promise<{ id: string; name: string }[] | null> {
+  const { data, error } = await supabase.from("candidates").select("id, candidate_name").in("id", ids);
+  if (error) throw error;
+  const byId = new Map((data ?? []).map((r) => [r.id as string, (r.candidate_name as string) ?? ""]));
+  if (ids.some((id) => !byId.has(id))) return null;
+  return ids.map((id) => ({ id, name: byId.get(id)! }));
 }

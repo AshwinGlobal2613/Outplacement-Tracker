@@ -347,8 +347,9 @@ export type EarningRole = "lead_coach" | "support" | "other";
 export interface MemberEarning {
   id: string;
   userId: string;
-  candidateId: string;
+  candidateId: string;   // primary (first) linked candidate
   candidateName: string;
+  candidates: { id: string; name: string }[]; // every candidate this earning is linked to (>= 1)
   role: EarningRole;
   amount: number;
   currency: string;

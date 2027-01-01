@@ -63,7 +63,8 @@ function EntryModal({
   onSaved: (e: MemberEarning) => void;
 }) {
   const [candidates, setCandidates] = useState<CandidateOption[]>([]);
-  const [candidateId, setCandidateId] = useState(entry?.candidateId ?? "");
+  const [candidateIds, setCandidateIds] = useState<string[]>(entry?.candidates.map((c) => c.id) ?? []);
+  const [search, setSearch] = useState("");
   const [role, setRole] = useState<EarningRole>(entry?.role ?? "lead_coach");
   const [amount, setAmount] = useState(entry ? String(entry.amount) : "");
   const [currency, setCurrency] = useState(entry?.currency ?? "AED");
@@ -89,17 +90,34 @@ function EntryModal({
     [candidates, memberName]
   );
 
-  // Picking a candidate pre-fills the member's role on that programme (still editable).
-  function pickCandidate(id: string) {
-    setCandidateId(id);
-    const c = candidates.find((x) => x.id === id);
-    const r = c ? assignedRole(c, memberName) : null;
-    if (r && !entry) setRole(r);
+  // Candidates linked to the entry being edited that are no longer assigned still stay selectable
+  const extraLinked = useMemo(
+    () => (entry?.candidates ?? []).filter((c) => !assigned.some((a) => a.id === c.id)),
+    [entry, assigned]
+  );
+
+  const q = search.trim().toLowerCase();
+  const matches = (name: string, client = "") => !q || `${name} ${client}`.toLowerCase().includes(q);
+
+  function toggleCandidate(id: string) {
+    setCandidateIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      // First pick pre-fills the member's role on that programme (still editable)
+      if (prev.length === 0 && !entry) {
+        const c = candidates.find((x) => x.id === id);
+        const r = c ? assignedRole(c, memberName) : null;
+        if (r) setRole(r);
+      }
+      return [...prev, id];
+    });
+  }
+  function setGroup(ids: string[], on: boolean) {
+    setCandidateIds((prev) => (on ? Array.from(new Set([...prev, ...ids])) : prev.filter((x) => !ids.includes(x))));
   }
 
   async function save() {
     setError("");
-    if (!candidateId) return setError("Choose a candidate programme.");
+    if (candidateIds.length === 0) return setError("Choose at least one candidate programme.");
     const n = Number(amount);
     if (!amount || !Number.isFinite(n) || n < 0) return setError("Enter a valid amount.");
     setSaving(true);
@@ -108,7 +126,7 @@ function EntryModal({
       {
         method: entry ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ candidateId, role, amount: n, currency, status, entryDate, note }),
+        body: JSON.stringify({ candidateIds, role, amount: n, currency, status, entryDate, note }),
       }
     );
     setSaving(false);
@@ -136,29 +154,58 @@ function EntryModal({
             <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">{error}</div>
           )}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">Candidate programme</label>
-            <select value={candidateId} onChange={(e) => pickCandidate(e.target.value)} className={input}>
-              <option value="">Select a candidate…</option>
+            <div className="flex items-baseline justify-between">
+              <label className="text-sm font-medium text-foreground">Candidate programmes</label>
+              <span className="text-xs text-muted-foreground">
+                {candidateIds.length === 0 ? "Select one or more" : `${candidateIds.length} selected`}
+              </span>
+            </div>
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search candidates…" className={input} />
+            <div className="max-h-60 overflow-y-auto rounded-lg border border-border bg-background">
               {Object.keys(PROGRAMME_STATUS).map((st) => {
                 const group = assigned.filter((c) => c.status === st);
-                if (group.length === 0) return null;
+                const shown = group.filter((c) => matches(c.candidateName, c.clientName));
+                if (shown.length === 0) return null;
+                const allOn = shown.every((c) => candidateIds.includes(c.id));
                 return (
-                  <optgroup key={st} label={`${PROGRAMME_STATUS[st]} (${group.length})`}>
-                    {group.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.candidateName}{c.clientName ? ` — ${c.clientName}` : ""}
-                      </option>
+                  <div key={st}>
+                    <div className="sticky top-0 flex items-center justify-between bg-sidebar px-3 py-1.5">
+                      <span className="text-xs font-semibold text-foreground">{PROGRAMME_STATUS[st]} ({group.length})</span>
+                      <button type="button" onClick={() => setGroup(shown.map((c) => c.id), !allOn)} className="text-[11px] font-medium text-primary hover:underline">
+                        {allOn ? "Clear" : "Select all"}
+                      </button>
+                    </div>
+                    {shown.map((c) => (
+                      <label key={c.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm text-foreground hover:bg-sidebar-accent">
+                        <input type="checkbox" checked={candidateIds.includes(c.id)} onChange={() => toggleCandidate(c.id)} className="h-4 w-4 rounded border-border accent-primary" />
+                        <span className="truncate">{c.candidateName}{c.clientName ? <span className="text-muted-foreground"> — {c.clientName}</span> : null}</span>
+                      </label>
                     ))}
-                  </optgroup>
+                  </div>
                 );
               })}
-              {/* Keep the current candidate selectable when editing, even if the list failed to load */}
-              {entry && !assigned.some((c) => c.id === entry.candidateId) && (
-                <option value={entry.candidateId}>{entry.candidateName}</option>
+              {extraLinked.filter((c) => matches(c.name)).length > 0 && (
+                <div>
+                  <div className="sticky top-0 bg-sidebar px-3 py-1.5 text-xs font-semibold text-foreground">Currently linked</div>
+                  {extraLinked.filter((c) => matches(c.name)).map((c) => (
+                    <label key={c.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm text-foreground hover:bg-sidebar-accent">
+                      <input type="checkbox" checked={candidateIds.includes(c.id)} onChange={() => toggleCandidate(c.id)} className="h-4 w-4 rounded border-border accent-primary" />
+                      <span className="truncate">{c.name}</span>
+                    </label>
+                  ))}
+                </div>
               )}
-            </select>
-            {candidates.length > 0 && assigned.length === 0 && !entry && (
-              <p className="text-xs text-muted-foreground">No candidates are assigned to {memberName.split(" ")[0]} yet.</p>
+              {candidates.length > 0 && assigned.length === 0 && extraLinked.length === 0 && (
+                <p className="px-3 py-4 text-xs text-muted-foreground">No candidates are assigned to {memberName.split(" ")[0]} yet.</p>
+              )}
+              {q && assigned.every((c) => !matches(c.candidateName, c.clientName)) && extraLinked.every((c) => !matches(c.name)) && assigned.length > 0 && (
+                <p className="px-3 py-4 text-xs text-muted-foreground">No candidates match &ldquo;{search}&rdquo;.</p>
+              )}
+            </div>
+            {candidateIds.length > 1 && (
+              <p className="text-xs text-muted-foreground">
+                This is one shared payment: the amount below covers all {candidateIds.length} candidates and is counted once in the totals.
+              </p>
             )}
           </div>
 
@@ -246,11 +293,13 @@ export function MemberEarningsTab({
 
   // Group by candidate programme, most recently active first
   const groups = useMemo(() => {
-    const map = new Map<string, { candidateId: string; name: string; rows: MemberEarning[] }>();
+    // Entries linked to the same set of candidates sit together; a shared payment is its own group
+    const map = new Map<string, { key: string; name: string; shared: boolean; rows: MemberEarning[] }>();
     for (const e of entries ?? []) {
-      const g = map.get(e.candidateId) ?? { candidateId: e.candidateId, name: e.candidateName, rows: [] };
+      const key = e.candidates.map((c) => c.id).sort().join("|");
+      const g = map.get(key) ?? { key, name: e.candidates.map((c) => c.name).join(" + "), shared: e.candidates.length > 1, rows: [] };
       g.rows.push(e);
-      map.set(e.candidateId, g);
+      map.set(key, g);
     }
     return Array.from(map.values()).sort((a, b) => (b.rows[0]?.entryDate ?? "").localeCompare(a.rows[0]?.entryDate ?? ""));
   }, [entries]);
@@ -264,7 +313,7 @@ export function MemberEarningsTab({
   }
 
   async function remove(e: MemberEarning) {
-    if (!confirm(`Delete this ${formatMoney(e.amount, e.currency)} entry for ${e.candidateName}? This cannot be undone.`)) return;
+    if (!confirm(`Delete this ${formatMoney(e.amount, e.currency)} entry for ${e.candidates.map((c) => c.name).join(", ")}? This cannot be undone.`)) return;
     const res = await fetch(`/api/users/${memberId}/earnings/${e.id}`, { method: "DELETE" });
     if (res.ok) setEntries((prev) => (prev ?? []).filter((x) => x.id !== e.id));
     else setError("Could not delete the entry.");
@@ -349,9 +398,12 @@ export function MemberEarningsTab({
           {groups.map((g) => {
             const gt = totalsByCurrency(g.rows);
             return (
-              <div key={g.candidateId} className="overflow-hidden rounded-xl border border-border bg-card">
+              <div key={g.key} className="overflow-hidden rounded-xl border border-border bg-card">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
-                  <h3 className="text-sm font-semibold text-foreground">{g.name || "Unknown candidate"}</h3>
+                  <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                    {g.name || "Unknown candidate"}
+                    {g.shared && <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">Shared payment</span>}
+                  </h3>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {gt.map((t) => `${formatMoney(t.paid, t.currency)} paid · ${formatMoney(t.pending, t.currency)} pending`).join("  |  ")}
                   </p>
