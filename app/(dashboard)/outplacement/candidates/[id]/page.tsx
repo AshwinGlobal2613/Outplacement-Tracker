@@ -14,6 +14,7 @@ import { DocumentManager } from "@/components/outplacement/document-manager";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { InvoiceDateModal } from "@/components/invoice-date-modal";
+import { DiscStyleModal } from "@/components/disc-style-modal";
 import { invoiceDueDate, isInvoiceOverdue, formatInvoiceDate } from "@/lib/invoice";
 import { CandidateModal } from "@/components/outplacement/candidate-modal";
 
@@ -501,6 +502,7 @@ function CandidateDetailContent({ params }: { params: { id: string } }) {
   const [showSchedule, setShowSchedule] = useState(false);
   const [editSession, setEditSession] = useState<Session | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [discPromptOpen, setDiscPromptOpen] = useState(false);
   const [activityLog, setActivityLog] = useState<ActivityLog[]>([]);
 
   async function load() {
@@ -529,9 +531,9 @@ function CandidateDetailContent({ params }: { params: { id: string } }) {
     router.push(backHref);
   }
 
-  async function saveProgress(progress: Candidate["progress"]) {
+  async function saveProgress(progress: Candidate["progress"], extra: Partial<Candidate> = {}) {
     if (!candidate) return;
-    const updated = { ...candidate, progress };
+    const updated = { ...candidate, progress, ...extra };
     await fetch(`/api/candidates/${params.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -542,6 +544,8 @@ function CandidateDetailContent({ params }: { params: { id: string } }) {
 
   function toggleProgress(key: string) {
     if (!candidate) return;
+    // Marking Profiling (DiSC) complete asks for the DiSC style first
+    if (key === "profiling" && !candidate.progress.profiling) { setDiscPromptOpen(true); return; }
     saveProgress({ ...candidate.progress, [key]: !candidate.progress[key as keyof typeof candidate.progress] });
   }
 
@@ -810,6 +814,17 @@ function CandidateDetailContent({ params }: { params: { id: string } }) {
         </div>
       </div>
 
+      {discPromptOpen && (
+        <DiscStyleModal
+          candidateName={candidate.candidateName}
+          initialStyle={candidate.discStyle}
+          onCancel={() => setDiscPromptOpen(false)}
+          onConfirm={async (style) => {
+            await saveProgress({ ...candidate.progress, profiling: true }, { discStyle: style, discDone: "Done" });
+            setDiscPromptOpen(false);
+          }}
+        />
+      )}
       {showEdit && (
         <CandidateModal candidate={candidate} isAdmin={isAdmin} onClose={() => setShowEdit(false)} onSaved={() => { setShowEdit(false); load(); }} />
       )}

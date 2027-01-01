@@ -1,5 +1,6 @@
 "use client";
 
+import { DiscStyleModal } from "@/components/disc-style-modal";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Candidate, Lists } from "@/lib/types";
@@ -94,6 +95,8 @@ export function CandidateModal({ candidate, isAdmin = false, onClose, onSaved }:
   function set(field: string, value: unknown) {
     setForm((prev) => ({ ...prev, [field]: value }));
   }
+
+  const [discPromptOpen, setDiscPromptOpen] = useState(false);
 
   function setProgress(field: string, value: boolean) {
     setForm((prev) => ({ ...prev, progress: { ...prev.progress, [field]: value } }));
@@ -312,7 +315,11 @@ export function CandidateModal({ candidate, isAdmin = false, onClose, onSaved }:
                       <input
                         type="checkbox"
                         checked={form.progress[key]}
-                        onChange={(e) => setProgress(key, e.target.checked)}
+                        onChange={(e) => {
+                          // Ticking Profiling (DiSC) asks for the DiSC style first
+                          if (key === "profiling" && e.target.checked) { setDiscPromptOpen(true); return; }
+                          setProgress(key, e.target.checked);
+                        }}
                         className="h-4 w-4 rounded border-border accent-primary"
                       />
                       <span className="text-sm text-foreground">{label}</span>
@@ -321,6 +328,18 @@ export function CandidateModal({ candidate, isAdmin = false, onClose, onSaved }:
                 </div>
               </div>
             </>
+          )}
+
+          {discPromptOpen && (
+            <DiscStyleModal
+              candidateName={form.candidateName || "this candidate"}
+              initialStyle={form.discStyle}
+              onCancel={() => setDiscPromptOpen(false)}
+              onConfirm={(style) => {
+                setForm((prev) => ({ ...prev, discStyle: style, progress: { ...prev.progress, profiling: true } }));
+                setDiscPromptOpen(false);
+              }}
+            />
           )}
 
           {/* Completed-only: placement fields */}
