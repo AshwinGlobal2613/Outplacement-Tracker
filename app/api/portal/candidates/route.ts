@@ -20,7 +20,7 @@ export async function GET() {
   );
 
   // Strip sensitive internal fields before returning to client
-  const safe = candidates.map(({ notes, adminNotes, invoiceStatus, costingStatus, budget, budgetCurrency, discStyle, discDone, updatedBy, ...rest }: Candidate) => rest);
+  const safe = candidates.map(({ notes, adminNotes, invoiceStatus, invoiceDate, costingStatus, budget, budgetCurrency, discStyle, discDone, updatedBy, ...rest }: Candidate) => rest);
 
   return NextResponse.json(safe);
 }

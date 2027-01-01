@@ -11,6 +11,8 @@ import {
 import { Candidate, InvoiceStatus, CostingStatus } from "@/lib/types";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { InvoiceDateModal } from "@/components/invoice-date-modal";
+import { invoiceDueDate, isInvoiceOverdue, formatInvoiceDate } from "@/lib/invoice";
 
 const invoiceColors: Record<InvoiceStatus, string> = {
   Cleared: "bg-emerald-500/20 text-white border border-emerald-500",
@@ -67,6 +69,8 @@ export default function CandidateManagementPage() {
   const [adminDraft, setAdminDraft] = useState("");
   const [editingAdmin, setEditingAdmin] = useState(false);
   const [dismissedAlerts, setDismissedAlerts] = useState<Set<string>>(new Set());
+  // Asks for the invoice date when an invoice is marked Raised (or its date is edited)
+  const [invoicePrompt, setInvoicePrompt] = useState<{ id: string; name: string; date: string | null } | null>(null);
 
   // Filters
   const [search,         setSearch]         = useState("");
@@ -166,6 +170,35 @@ export default function CandidateManagementPage() {
     });
   }
 
+  // Invoice status changes: Raised needs a date first (pop-up); Not Raised clears it.
+  function changeInvoiceStatus(c: Candidate, v: string) {
+    if (v === c.invoiceStatus) return;
+    if (v === "Raised") { setInvoicePrompt({ id: c.id, name: c.candidateName, date: c.invoiceDate ?? null }); return; }
+    const invoiceDate = v === "Not Raised" ? null : c.invoiceDate ?? null;
+    setCandidates((prev) => prev.map((x) => (x.id === c.id ? { ...x, invoiceStatus: v as InvoiceStatus, invoiceDate } : x)));
+    fetch(`/api/candidates/${c.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(v === "Not Raised" ? { invoiceStatus: v, invoiceDate: null } : { invoiceStatus: v }),
+    });
+  }
+
+  async function confirmInvoiceDate(date: string) {
+    if (!invoicePrompt) return;
+    const { id } = invoicePrompt;
+    const res = await fetch(`/api/candidates/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceStatus: "Raised", invoiceDate: date }),
+    });
+    if (res.ok) {
+      setCandidates((prev) => prev.map((x) => (x.id === id ? { ...x, invoiceStatus: "Raised", invoiceDate: date } : x)));
+      setInvoicePrompt(null);
+    } else {
+      alert("Could not save the invoice date. If this keeps happening, the database migration may not have been run yet.");
+    }
+  }
+
   async function saveAdminNotes() {
     if (!profile) return;
     setProfile({ ...profile, adminNotes: adminDraft });
@@ -195,6 +228,15 @@ export default function CandidateManagementPage() {
       >
         <div />
       </PageHeader>
+
+      {invoicePrompt && (
+        <InvoiceDateModal
+          candidateName={invoicePrompt.name}
+          initialDate={invoicePrompt.date}
+          onConfirm={confirmInvoiceDate}
+          onCancel={() => setInvoicePrompt(null)}
+        />
+      )}
 
       {reminderResult && (
         <div className={cn(
@@ -422,7 +464,28 @@ export default function CandidateManagementPage() {
                     }
                   </td>
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                    <InlineSelect value={c.invoiceStatus} options={INVOICE_OPTIONS} colorMap={invoiceColors} onChange={(v) => updateField(c.id, "invoiceStatus", v)} />
+                    <InlineSelect value={c.invoiceStatus} options={INVOICE_OPTIONS} colorMap={invoiceColors} onChange={(v) => changeInvoiceStatus(c, v)} />
+                    {c.invoiceStatus === "Raised" && (
+                      c.invoiceDate ? (
+                        <button
+                          onClick={() => setInvoicePrompt({ id: c.id, name: c.candidateName, date: c.invoiceDate ?? null })}
+                          title={`Invoiced ${formatInvoiceDate(c.invoiceDate)} — click to edit`}
+                          className={cn("mt-1 block whitespace-nowrap text-left text-[11px] hover:underline", isInvoiceOverdue(c.invoiceDate) ? "font-semibold text-rose-400" : "text-muted-foreground")}
+                        >
+                          {isInvoiceOverdue(c.invoiceDate) ? "Overdue · due " : "Due "}{formatInvoiceDate(invoiceDueDate(c.invoiceDate)!)}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => setInvoicePrompt({ id: c.id, name: c.candidateName, date: null })}
+                          className="mt-1 block whitespace-nowrap text-left text-[11px] font-medium text-amber-400 hover:underline"
+                        >
+                          Add invoice date
+                        </button>
+                      )
+                    )}
+                    {c.invoiceStatus === "Cleared" && c.invoiceDate && (
+                      <span className="mt-1 block whitespace-nowrap text-[11px] text-muted-foreground">Invoiced {formatInvoiceDate(c.invoiceDate)}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <InlineSelect value={c.costingStatus} options={COSTING_OPTIONS} colorMap={costingColors} onChange={(v) => updateField(c.id, "costingStatus", v)} />

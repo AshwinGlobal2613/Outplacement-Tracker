@@ -13,6 +13,8 @@ import { ScheduleModal } from "@/components/outplacement/schedule-modal";
 import { DocumentManager } from "@/components/outplacement/document-manager";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { InvoiceDateModal } from "@/components/invoice-date-modal";
+import { invoiceDueDate, isInvoiceOverdue, formatInvoiceDate } from "@/lib/invoice";
 import { CandidateModal } from "@/components/outplacement/candidate-modal";
 
 const statusColors: Record<string, string> = {
@@ -1177,16 +1179,21 @@ function AdminPanel({
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState(candidate.adminNotes ?? "");
   const [saving, setSaving] = useState(false);
+  const [invoicePromptOpen, setInvoicePromptOpen] = useState(false);
 
   async function patchCandidate(updates: Partial<Candidate>) {
     setSaving(true);
-    await fetch(`/api/candidates/${candidate.id}`, {
+    const res = await fetch(`/api/candidates/${candidate.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
     });
-    onUpdated(updates);
     setSaving(false);
+    if (!res.ok) {
+      alert("Could not save the change. If this is an invoice date, the database migration may not have been run yet.");
+      return;
+    }
+    onUpdated(updates);
   }
 
   async function saveNotes() {
@@ -1217,12 +1224,48 @@ function AdminPanel({
           <select
             value={candidate.invoiceStatus}
             disabled={saving}
-            onChange={(e) => patchCandidate({ invoiceStatus: e.target.value as InvoiceStatus })}
+            onChange={(e) => {
+              const v = e.target.value as InvoiceStatus;
+              if (v === candidate.invoiceStatus) return;
+              if (v === "Raised") { setInvoicePromptOpen(true); return; }
+              patchCandidate(v === "Not Raised" ? { invoiceStatus: v, invoiceDate: null } : { invoiceStatus: v });
+            }}
             className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer focus:outline-none disabled:opacity-60", invoiceColors[candidate.invoiceStatus])}
           >
             {INVOICE_OPTIONS.map((o) => <option key={o} value={o} className="bg-card text-foreground">{o}</option>)}
           </select>
         </div>
+
+        {candidate.invoiceStatus !== "Not Raised" && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">{candidate.invoiceStatus === "Raised" ? "Payment due" : "Invoiced"}</span>
+            {candidate.invoiceDate ? (
+              <button
+                onClick={() => setInvoicePromptOpen(true)}
+                title="Click to edit the invoice date"
+                className={cn("text-xs font-medium hover:underline", candidate.invoiceStatus === "Raised" && isInvoiceOverdue(candidate.invoiceDate) ? "text-rose-400" : "text-foreground")}
+              >
+                {candidate.invoiceStatus === "Raised"
+                  ? `${isInvoiceOverdue(candidate.invoiceDate) ? "Overdue · " : ""}${formatInvoiceDate(invoiceDueDate(candidate.invoiceDate)!, "long")}`
+                  : formatInvoiceDate(candidate.invoiceDate, "long")}
+              </button>
+            ) : (
+              <button onClick={() => setInvoicePromptOpen(true)} className="text-xs font-medium text-amber-400 hover:underline">Add invoice date</button>
+            )}
+          </div>
+        )}
+
+        {invoicePromptOpen && (
+          <InvoiceDateModal
+            candidateName={candidate.candidateName}
+            initialDate={candidate.invoiceDate}
+            onCancel={() => setInvoicePromptOpen(false)}
+            onConfirm={async (date) => {
+              await patchCandidate({ invoiceStatus: "Raised", invoiceDate: date });
+              setInvoicePromptOpen(false);
+            }}
+          />
+        )}
 
         {/* Costing */}
         <div className="flex items-center justify-between gap-2">

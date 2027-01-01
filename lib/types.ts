@@ -330,6 +330,7 @@ export interface Candidate {
   cvProfiles?: CVNamedProfile[];
   discDone: DiscDoneStatus;
   invoiceStatus: InvoiceStatus;
+  invoiceDate?: string | null; // YYYY-MM-DD the invoice was raised; due date = +3 months
   costingStatus: CostingStatus;
   budget?: number | null;
   budgetCurrency?: string | null;

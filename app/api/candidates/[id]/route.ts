@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { v4 as uuidv4 } from "uuid";
 import { authOptions } from "@/lib/auth";
+import { isValidIsoDate } from "@/lib/invoice";
 import {
   getCandidateById,
   updateCandidate,
@@ -24,6 +25,19 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await req.json();
+
+  if (body.invoiceDate !== undefined && body.invoiceDate !== null && !isValidIsoDate(body.invoiceDate)) {
+    return NextResponse.json({ error: "Invalid invoice date" }, { status: 400 });
+  }
+  // A raised invoice must carry its date; the due date is calculated from it.
+  if (body.invoiceStatus === "Raised" && body.invoiceDate === undefined) {
+    const current = await getCandidateById(params.id);
+    if (!current?.invoiceDate) {
+      return NextResponse.json({ error: "Invoice date is required when an invoice is raised" }, { status: 400 });
+    }
+  }
+  // Resetting to Not Raised clears the date
+  if (body.invoiceStatus === "Not Raised" && body.invoiceDate === undefined) body.invoiceDate = null;
 
   // Fetch current candidate to detect status transition
   const before = await getCandidateById(params.id);
