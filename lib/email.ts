@@ -589,3 +589,46 @@ export async function sendSessionReminderEmail(
     `)
   );
 }
+
+// ─── Overdue invoices (admins) ────────────────────────────────────────────────
+
+export interface OverdueInvoiceRow {
+  candidateId: string;
+  candidateName: string;
+  clientName: string;
+  invoiceDate: string;
+  dueDate: string;
+  daysOverdue: number;
+  amount: string; // "" when no budget is recorded
+  isNew: boolean; // became overdue since the last run
+}
+
+export async function sendInvoiceOverdueEmail(to: string, name: string, rows: OverdueInvoiceRow[]): Promise<void> {
+  const newCount = rows.filter((r) => r.isNew).length;
+  const subject = newCount > 0
+    ? `${newCount} invoice${newCount === 1 ? "" : "s"} newly overdue — ${rows.length} overdue in total`
+    : `${rows.length} overdue invoice${rows.length === 1 ? "" : "s"}`;
+  const body = rows.map((r) => `
+    <tr>
+      <td style="padding:9px 12px;color:${C.text};font-size:13px;font-weight:600;">
+        <a href="${BASE_URL}/outplacement/candidates/${r.candidateId}" style="color:${C.text};text-decoration:none;">${escapeHtml(r.candidateName)}</a>
+        ${r.isNew ? `<span style="color:#f87171;font-size:10px;font-weight:700;margin-left:6px;">NEW</span>` : ""}
+        <div style="color:${C.muted};font-size:12px;font-weight:400;">${escapeHtml(r.clientName || "—")}</div>
+      </td>
+      <td style="padding:9px 12px;color:${C.muted};font-size:12px;">Invoiced ${r.invoiceDate}<br/>Due ${r.dueDate}</td>
+      <td style="padding:9px 12px;color:#f87171;font-size:13px;font-weight:600;white-space:nowrap;">${r.daysOverdue} day${r.daysOverdue === 1 ? "" : "s"}${r.amount ? `<div style="color:${C.muted};font-size:12px;font-weight:400;">${escapeHtml(r.amount)}</div>` : ""}</td>
+    </tr>`).join("");
+
+  await sendEmail(to, subject, layout(`
+    <h2 style="color:${C.crimson};margin:0 0 6px;font-size:22px;">Overdue invoices</h2>
+    <p style="color:${C.muted};margin:0 0 24px;font-size:14px;line-height:1.6;">
+      Hi <strong style="color:${C.text};">${escapeHtml(name)}</strong>, these invoices are past their payment due date (3 months after the invoice date) and have not been cleared.
+    </p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:8px;overflow:hidden;border:1px solid ${C.border};margin:0 0 24px;">
+      <tbody>${body}</tbody>
+    </table>
+    ${ctaButton("Open Candidate Management", `${BASE_URL}/outplacement/admin/candidate-management`)}
+    ${divider()}
+    <p style="color:${C.muted};font-size:12px;margin:0;">You receive this as an admin. It is sent when an invoice becomes overdue, and as a roll-up every Monday while any remain overdue.</p>
+  `));
+}

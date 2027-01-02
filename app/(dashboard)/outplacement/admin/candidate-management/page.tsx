@@ -12,7 +12,7 @@ import { Candidate, InvoiceStatus, CostingStatus } from "@/lib/types";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { InvoiceDateModal } from "@/components/invoice-date-modal";
-import { invoiceDueDate, isInvoiceOverdue, formatInvoiceDate } from "@/lib/invoice";
+import { invoiceDueDate, isInvoiceOverdue, formatInvoiceDate, invoiceSummary, formatBucketAmounts, type InvoiceBucket } from "@/lib/invoice";
 
 const invoiceColors: Record<InvoiceStatus, string> = {
   Cleared: "bg-emerald-500/20 text-white border border-emerald-500",
@@ -87,6 +87,7 @@ export default function CandidateManagementPage() {
   const [filterCosting,  setFilterCosting]  = useState("");
   const [filterDisc,     setFilterDisc]     = useState("");
   const [filterInactive, setFilterInactive] = useState(false);
+  const [filterOverdue,  setFilterOverdue]  = useState(false);
   const [showFilters,    setShowFilters]    = useState(false);
 
   const staleAlerts = candidates
@@ -101,7 +102,7 @@ export default function CandidateManagementPage() {
   const partners = [...new Set(candidates.map((c) => c.partner).filter(Boolean))].sort();
 
   // Active filter count
-  const activeFilterCount = [filterClient, filterPartner, filterStatus, filterLevel, filterInvoice, filterCosting, filterDisc].filter(Boolean).length + (filterInactive ? 1 : 0) + (search ? 1 : 0);
+  const activeFilterCount = [filterClient, filterPartner, filterStatus, filterLevel, filterInvoice, filterCosting, filterDisc].filter(Boolean).length + (filterInactive ? 1 : 0) + (filterOverdue ? 1 : 0) + (search ? 1 : 0);
 
   // Apply all filters
   const filtered = candidates.filter((c) => {
@@ -114,6 +115,7 @@ export default function CandidateManagementPage() {
     if (filterCosting && c.costingStatus !== filterCosting)  return false;
     if (filterDisc === "done"     && !c.discStyle)  return false;
     if (filterDisc === "not_done" &&  c.discStyle)  return false;
+    if (filterOverdue && !(c.invoiceStatus === "Raised" && isInvoiceOverdue(c.invoiceDate))) return false;
     if (filterInactive) {
       const last = getLastActionDate(c);
       if (!last || Date.now() - last.getTime() <= 7 * 24 * 60 * 60 * 1000) return false;
@@ -121,9 +123,11 @@ export default function CandidateManagementPage() {
     return true;
   });
 
+  const invoiceTotals = invoiceSummary(candidates);
+
   function clearFilters() {
     setSearch(""); setFilterClient(""); setFilterPartner(""); setFilterStatus("");
-    setFilterLevel(""); setFilterInvoice(""); setFilterCosting(""); setFilterDisc(""); setFilterInactive(false);
+    setFilterLevel(""); setFilterInvoice(""); setFilterCosting(""); setFilterDisc(""); setFilterInactive(false); setFilterOverdue(false);
   }
 
   // Bulk actions only ever apply to rows that are currently visible
@@ -328,6 +332,22 @@ export default function CandidateManagementPage() {
           {reminderResult}
         </div>
       )}
+
+      {/* Invoice roll-up */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <InvoiceTile label="Invoiced" hint="Raised + cleared" bucket={invoiceTotals.invoiced} color="text-foreground" />
+        <InvoiceTile label="Cleared" hint="Paid" bucket={invoiceTotals.cleared} color="text-emerald-400" />
+        <InvoiceTile label="Outstanding" hint="Raised, not yet cleared" bucket={invoiceTotals.outstanding} color="text-amber-400" />
+        <InvoiceTile
+          label="Overdue"
+          hint={filterOverdue ? "Showing only these — click to clear" : "Past due date — click to filter"}
+          bucket={invoiceTotals.overdue}
+          color="text-rose-400"
+          alert={invoiceTotals.overdue.count > 0}
+          active={filterOverdue}
+          onClick={() => setFilterOverdue((v) => !v)}
+        />
+      </div>
 
       {/* Summary pills */}
       <div className="grid grid-cols-3 gap-3">
@@ -879,6 +899,29 @@ function InlineSelect<T extends string>({ value, options, colorMap, onChange }: 
     >
       {options.map((o) => <option key={o} value={o} style={{ backgroundColor: "rgba(255,255,255,0.85)", color: "black" }}>{o}</option>)}
     </select>
+  );
+}
+
+function InvoiceTile({ label, hint, bucket, color, alert, active, onClick }: {
+  label: string; hint: string; bucket: InvoiceBucket; color: string; alert?: boolean; active?: boolean; onClick?: () => void;
+}) {
+  const amounts = formatBucketAmounts(bucket);
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag
+      onClick={onClick}
+      className={cn(
+        "rounded-xl border p-4 text-left",
+        alert ? "border-rose-500/40 bg-rose-500/10" : "border-border bg-card",
+        active && "ring-1 ring-rose-400",
+        onClick && "transition-colors hover:border-rose-500/60"
+      )}
+    >
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={cn("text-2xl font-bold", color)}>{bucket.count}</p>
+      <p className="mt-0.5 min-h-[1rem] text-xs font-medium text-foreground/80">{amounts || "\u00a0"}</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>
+    </Tag>
   );
 }
 

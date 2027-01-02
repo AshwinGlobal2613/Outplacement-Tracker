@@ -40,3 +40,50 @@ export function formatUpdateStamp(iso: string): string {
   if (isNaN(d.getTime())) return "";
   return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
+
+type InvoiceLike = {
+  invoiceStatus: string;
+  invoiceDate?: string | null;
+  budget?: number | null;
+  budgetCurrency?: string | null;
+};
+
+export interface InvoiceBucket {
+  count: number;
+  byCurrency: Record<string, number>; // budget value per currency (never mixed)
+}
+
+// Roll-up shown at the top of Candidate Management. "Invoiced" = Raised + Cleared.
+export function invoiceSummary<T extends InvoiceLike>(candidates: T[], todayIso = new Date().toISOString().slice(0, 10)) {
+  const empty = (): InvoiceBucket => ({ count: 0, byCurrency: {} });
+  const out = { invoiced: empty(), outstanding: empty(), cleared: empty(), overdue: empty() };
+  const add = (b: InvoiceBucket, c: T) => {
+    b.count += 1;
+    if (c.budget && c.budget > 0) {
+      const cur = c.budgetCurrency || "AED";
+      b.byCurrency[cur] = (b.byCurrency[cur] ?? 0) + c.budget;
+    }
+  };
+  for (const c of candidates) {
+    if (c.invoiceStatus !== "Raised" && c.invoiceStatus !== "Cleared") continue;
+    add(out.invoiced, c);
+    if (c.invoiceStatus === "Cleared") add(out.cleared, c);
+    else {
+      add(out.outstanding, c);
+      if (isInvoiceOverdue(c.invoiceDate, todayIso)) add(out.overdue, c);
+    }
+  }
+  return out;
+}
+
+export function formatBucketAmounts(b: InvoiceBucket): string {
+  const parts = Object.entries(b.byCurrency).map(([cur, n]) => `${cur} ${n.toLocaleString("en-US")}`);
+  return parts.length ? parts.join(" · ") : "";
+}
+
+// Days past the due date (0 if not overdue).
+export function daysOverdue(invoiceDate: string | null | undefined, todayIso = new Date().toISOString().slice(0, 10)): number {
+  const due = invoiceDueDate(invoiceDate);
+  if (!due || todayIso <= due) return 0;
+  return Math.round((Date.parse(todayIso) - Date.parse(due)) / 86400000);
+}
