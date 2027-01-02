@@ -21,7 +21,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   }
 
   // Strip sensitive internal fields
-  const { notes, adminNotes, invoiceStatus, invoiceDate, costingStatus, budget, budgetCurrency, discStyle, discDone, updatedBy, ...safe } = candidate;
+  const { notes, adminNotes, invoiceStatus, invoiceDate, invoiceUpdates, costingStatus, budget, budgetCurrency, discStyle, discDone, updatedBy, ...safe } = candidate;
 
   return NextResponse.json(safe);
 }

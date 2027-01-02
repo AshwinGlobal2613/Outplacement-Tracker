@@ -249,16 +249,17 @@ export default function CandidateManagementPage() {
     });
   }
 
-  async function confirmInvoiceDate(date: string) {
+  async function confirmInvoiceDate(date: string, update: string) {
     if (!invoicePrompt) return;
     const { id } = invoicePrompt;
     const res = await fetch(`/api/candidates/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceStatus: "Raised", invoiceDate: date }),
+      body: JSON.stringify({ invoiceStatus: "Raised", invoiceDate: date, ...(update ? { invoiceUpdate: update } : {}) }),
     });
     if (res.ok) {
-      setCandidates((prev) => prev.map((x) => (x.id === id ? { ...x, invoiceStatus: "Raised", invoiceDate: date } : x)));
+      const saved = await res.json().catch(() => null);
+      setCandidates((prev) => prev.map((x) => (x.id === id ? { ...x, invoiceStatus: "Raised", invoiceDate: date, invoiceUpdates: saved?.invoiceUpdates ?? x.invoiceUpdates } : x)));
       setInvoicePrompt(null);
     } else {
       alert("Could not save the invoice date. If this keeps happening, the database migration may not have been run yet.");
@@ -298,6 +299,7 @@ export default function CandidateManagementPage() {
       {bulkInvoicePrompt && (
         <InvoiceDateModal
           candidateName={`the ${selectedIds.length} selected candidate${selectedIds.length === 1 ? "" : "s"}`}
+          showUpdates={false}
           onCancel={() => setBulkInvoicePrompt(false)}
           onConfirm={async (date) => {
             const ok = await applyBulk({ invoiceStatus: "Raised", invoiceDate: date });
@@ -310,6 +312,7 @@ export default function CandidateManagementPage() {
         <InvoiceDateModal
           candidateName={invoicePrompt.name}
           initialDate={invoicePrompt.date}
+          existingUpdates={candidates.find((x) => x.id === invoicePrompt.id)?.invoiceUpdates ?? []}
           onConfirm={confirmInvoiceDate}
           onCancel={() => setInvoicePrompt(null)}
         />

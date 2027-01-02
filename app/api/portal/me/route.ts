@@ -35,7 +35,7 @@ export async function GET() {
 
   // Strip sensitive internal fields
   const {
-    notes, adminNotes, invoiceStatus, invoiceDate, costingStatus, budget, budgetCurrency,
+    notes, adminNotes, invoiceStatus, invoiceDate, invoiceUpdates, costingStatus, budget, budgetCurrency,
     discStyle, discDone, updatedBy,
     ...safe
   } = candidate as Candidate & Record<string, unknown>;

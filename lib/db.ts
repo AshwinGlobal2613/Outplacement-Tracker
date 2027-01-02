@@ -75,6 +75,7 @@ function toCandidate(r: Record<string, unknown>): Candidate {
     discDone: (r.disc_done as Candidate["discDone"]) ?? "Not Done",
     invoiceStatus: (r.invoice_status as Candidate["invoiceStatus"]) ?? "Not Raised",
     invoiceDate: r.invoice_date ? String(r.invoice_date).slice(0, 10) : null,
+    invoiceUpdates: (r.invoice_updates as Candidate["invoiceUpdates"]) ?? [],
     costingStatus: (r.costing_status as Candidate["costingStatus"]) ?? "Not Done",
     budget: (r.budget as number) ?? null,
     budgetCurrency: (r.budget_currency as string) ?? "AED",
@@ -389,6 +390,7 @@ export async function updateCandidate(
   if (updates.discDone !== undefined) dbUpdates.disc_done = updates.discDone;
   if (updates.invoiceStatus !== undefined) dbUpdates.invoice_status = updates.invoiceStatus;
   if (updates.invoiceDate !== undefined) dbUpdates.invoice_date = updates.invoiceDate;
+  if (updates.invoiceUpdates !== undefined) dbUpdates.invoice_updates = updates.invoiceUpdates;
   if (updates.costingStatus !== undefined) dbUpdates.costing_status = updates.costingStatus;
   if (updates.budget !== undefined) dbUpdates.budget = updates.budget;
   if (updates.budgetCurrency !== undefined) dbUpdates.budget_currency = updates.budgetCurrency;

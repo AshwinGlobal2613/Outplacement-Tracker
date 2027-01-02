@@ -295,6 +295,13 @@ export interface Session {
   recurrenceGroupId?: string;
 }
 
+export interface InvoiceUpdate {
+  id: string;
+  text: string;
+  createdAt: string; // ISO timestamp, set by the server
+  by: string; // name of the admin who added it
+}
+
 export interface Candidate {
   id: string;
   status: CandidateStatus;
@@ -331,6 +338,7 @@ export interface Candidate {
   discDone: DiscDoneStatus;
   invoiceStatus: InvoiceStatus;
   invoiceDate?: string | null; // YYYY-MM-DD the invoice was raised; due date = +3 months
+  invoiceUpdates?: InvoiceUpdate[]; // dated log of notes about the invoice (append-only)
   costingStatus: CostingStatus;
   budget?: number | null;
   budgetCurrency?: string | null;

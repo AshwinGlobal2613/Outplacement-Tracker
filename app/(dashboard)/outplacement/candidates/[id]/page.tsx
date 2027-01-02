@@ -15,7 +15,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { InvoiceDateModal } from "@/components/invoice-date-modal";
 import { DiscStyleModal } from "@/components/disc-style-modal";
-import { invoiceDueDate, isInvoiceOverdue, formatInvoiceDate } from "@/lib/invoice";
+import { invoiceDueDate, isInvoiceOverdue, formatInvoiceDate, formatUpdateStamp } from "@/lib/invoice";
 import { CandidateModal } from "@/components/outplacement/candidate-modal";
 
 const statusColors: Record<string, string> = {
@@ -1196,7 +1196,7 @@ function AdminPanel({
   const [saving, setSaving] = useState(false);
   const [invoicePromptOpen, setInvoicePromptOpen] = useState(false);
 
-  async function patchCandidate(updates: Partial<Candidate>) {
+  async function patchCandidate(updates: Partial<Candidate> & { invoiceUpdate?: string }) {
     setSaving(true);
     const res = await fetch(`/api/candidates/${candidate.id}`, {
       method: "PUT",
@@ -1208,7 +1208,13 @@ function AdminPanel({
       alert("Could not save the change. If this is an invoice date, the database migration may not have been run yet.");
       return;
     }
-    onUpdated(updates);
+    const { invoiceUpdate, ...rest } = updates;
+    if (invoiceUpdate) {
+      const saved = await res.json().catch(() => null);
+      onUpdated({ ...rest, invoiceUpdates: saved?.invoiceUpdates ?? candidate.invoiceUpdates });
+    } else {
+      onUpdated(rest);
+    }
   }
 
   async function saveNotes() {
@@ -1270,13 +1276,37 @@ function AdminPanel({
           </div>
         )}
 
+        {(candidate.invoiceUpdates?.length ?? 0) > 0 && (
+          <div className="rounded-lg border border-border bg-sidebar px-3 py-2.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Invoice updates</span>
+              {candidate.invoiceStatus !== "Not Raised" && (
+                <button onClick={() => setInvoicePromptOpen(true)} className="text-[11px] font-medium text-amber-400 hover:underline">Add update</button>
+              )}
+            </div>
+            <ul className="max-h-48 space-y-2 overflow-y-auto pr-1">
+              {[...(candidate.invoiceUpdates ?? [])].reverse().map((u) => (
+                <li key={u.id}>
+                  <p className="whitespace-pre-wrap text-xs text-foreground">{u.text}</p>
+                  <p className="text-[11px] text-muted-foreground">{formatUpdateStamp(u.createdAt)} · {u.by}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {invoicePromptOpen && (
           <InvoiceDateModal
             candidateName={candidate.candidateName}
             initialDate={candidate.invoiceDate}
+            existingUpdates={candidate.invoiceUpdates ?? []}
             onCancel={() => setInvoicePromptOpen(false)}
-            onConfirm={async (date) => {
-              await patchCandidate({ invoiceStatus: "Raised", invoiceDate: date });
+            onConfirm={async (date, update) => {
+              await patchCandidate({
+                invoiceStatus: candidate.invoiceStatus === "Not Raised" ? "Raised" : candidate.invoiceStatus,
+                invoiceDate: date,
+                ...(update ? { invoiceUpdate: update } : {}),
+              });
               setInvoicePromptOpen(false);
             }}
           />

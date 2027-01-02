@@ -42,6 +42,26 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   // Fetch current candidate to detect status transition
   const before = await getCandidateById(params.id);
 
+  // The invoice update log is append-only and stamped here (never trusted from the client),
+  // so a stale full-candidate save can't overwrite it.
+  const newInvoiceUpdate = typeof body.invoiceUpdate === "string" ? body.invoiceUpdate.trim() : "";
+  delete body.invoiceUpdate;
+  delete body.invoiceUpdates;
+  if (newInvoiceUpdate) {
+    if (session.user.role !== "admin") return NextResponse.json({ error: "Only admins can add invoice updates" }, { status: 403 });
+    if (newInvoiceUpdate.length > 1000) return NextResponse.json({ error: "Update is too long (max 1000 characters)" }, { status: 400 });
+    if (!before) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    body.invoiceUpdates = [
+      ...(before.invoiceUpdates ?? []),
+      {
+        id: `inv_${uuidv4().slice(0, 8)}`,
+        text: newInvoiceUpdate,
+        createdAt: new Date().toISOString(),
+        by: session.user.name || session.user.email || "Admin",
+      },
+    ];
+  }
+
   // Auto-set discDone based on whether discStyle is filled in
   if (body.discStyle !== undefined) {
     body.discDone = body.discStyle?.trim() ? "Done" : "Not Done";

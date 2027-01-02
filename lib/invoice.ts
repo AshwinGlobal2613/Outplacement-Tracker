@@ -33,3 +33,10 @@ export function formatInvoiceDate(iso: string, style: "short" | "long" = "short"
     style === "long" ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short", year: "2-digit" }
   );
 }
+
+// "2 Jan 2027, 14:35" — date stamp shown on each invoice update.
+export function formatUpdateStamp(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}

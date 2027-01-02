@@ -1,23 +1,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Receipt, CalendarClock } from "lucide-react";
-import { formatInvoiceDate, invoiceDueDate, INVOICE_TERM_MONTHS } from "@/lib/invoice";
+import { X, Receipt, CalendarClock, MessageSquareText } from "lucide-react";
+import { formatInvoiceDate, formatUpdateStamp, invoiceDueDate, INVOICE_TERM_MONTHS } from "@/lib/invoice";
+import type { InvoiceUpdate } from "@/lib/types";
 
 // Shown when an invoice is marked Raised (or its date is edited): asks for the
-// invoice date and immediately shows the calculated payment due date.
+// invoice date and immediately shows the calculated payment due date. Optionally
+// takes an update note, which is saved to the candidate's profile with a date stamp.
 export function InvoiceDateModal({
   candidateName,
   initialDate,
+  existingUpdates = [],
+  showUpdates = true,
   onConfirm,
   onCancel,
 }: {
   candidateName: string;
   initialDate?: string | null;
-  onConfirm: (invoiceDate: string) => void | Promise<void>;
+  existingUpdates?: InvoiceUpdate[];
+  showUpdates?: boolean;
+  onConfirm: (invoiceDate: string, update: string) => void | Promise<void>;
   onCancel: () => void;
 }) {
   const [date, setDate] = useState(initialDate || new Date().toISOString().slice(0, 10));
+  const [update, setUpdate] = useState("");
   const [saving, setSaving] = useState(false);
   const due = invoiceDueDate(date);
 
@@ -30,7 +37,7 @@ export function InvoiceDateModal({
   async function confirm() {
     if (!due) return;
     setSaving(true);
-    await onConfirm(date);
+    await onConfirm(date, update.trim());
     setSaving(false);
   }
 
@@ -69,6 +76,35 @@ export function InvoiceDateModal({
               </p>
             </div>
           </div>
+
+          {showUpdates && (
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                <MessageSquareText className="h-3.5 w-3.5 text-muted-foreground" /> Updates
+                <span className="text-xs font-normal text-muted-foreground">(optional)</span>
+              </label>
+              <textarea
+                value={update}
+                onChange={(e) => setUpdate(e.target.value)}
+                maxLength={1000}
+                rows={3}
+                placeholder="e.g. Invoice sent to client's finance team, payment promised by end of month"
+                className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <p className="text-[11px] text-muted-foreground">Saved to the candidate&apos;s profile with today&apos;s date and time.</p>
+
+              {existingUpdates.length > 0 && (
+                <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto pr-1">
+                  {[...existingUpdates].reverse().map((u) => (
+                    <li key={u.id} className="rounded-lg border border-border bg-sidebar px-3 py-2">
+                      <p className="whitespace-pre-wrap text-xs text-foreground">{u.text}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">{formatUpdateStamp(u.createdAt)} · {u.by}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end gap-3 border-t border-border px-6 py-4">
