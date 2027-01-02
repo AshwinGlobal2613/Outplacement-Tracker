@@ -3,6 +3,11 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { getUserByEmail, updateUser } from "./db";
 import type { User } from "./types";
+import { isLimited, record, clear, clientIp } from "./rate-limit";
+
+// Login attempts: 5 failures per email+address, 30 per address, 25 per email (slow distributed guessing)
+const LOGIN_WINDOW = 15 * 60;
+const EMAIL_WINDOW = 60 * 60;
 
 // Dev fallback: reads from data/db.json when Supabase is unavailable locally
 async function getUserByEmailLocal(email: string): Promise<User | undefined> {
@@ -57,8 +62,21 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null;
+        const email = credentials.email.trim().toLowerCase();
+        const ip = clientIp((req?.headers ?? {}) as Record<string, string | string[] | undefined>);
+        const pairKey = `login:${email}:${ip}`, ipKey = `login-ip:${ip}`, emailKey = `login-email:${email}`;
+        const limits = await Promise.all([
+          isLimited(pairKey, 5, LOGIN_WINDOW),
+          isLimited(ipKey, 30, LOGIN_WINDOW),
+          isLimited(emailKey, 25, EMAIL_WINDOW),
+        ]);
+        if (limits.some((l) => !l.allowed)) throw new Error("RATE_LIMITED");
+        const fail = async () => {
+          await Promise.all([record(pairKey, LOGIN_WINDOW), record(ipKey, LOGIN_WINDOW), record(emailKey, EMAIL_WINDOW)]);
+          return null;
+        };
         let user: User | null | undefined;
         try {
           user = await getUserByEmail(credentials.email);
@@ -71,10 +89,11 @@ export const authOptions: NextAuthOptions = {
           // Supabase returned null (no error) — also try local JSON in dev
           user = await getUserByEmailLocal(credentials.email) ?? null;
         }
-        if (!user) return null;
+        if (!user) return fail();
         const isValid = await bcrypt.compare(credentials.password, user.password);
-        if (!isValid) return null;
+        if (!isValid) return fail();
         if (user.disabled) return null;
+        await Promise.all([clear(pairKey), clear(emailKey)]);
         const mustChange = user.mustChangePassword ?? false;
         // Clear invite-pending flag in DB immediately on login so admin sees "Active"
         // We still pass mustChange=true in the token so the UI redirects to change-password

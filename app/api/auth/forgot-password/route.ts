@@ -2,10 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { getUserByEmail, createResetToken } from "@/lib/db";
 import { sendPasswordResetEmail } from "@/lib/email";
+import { consume, clientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   const { email } = await req.json();
   if (!email) return NextResponse.json({ error: "Email required" }, { status: 400 });
+
+  // 5 requests per address and 3 per email per hour (applies whether or not the account exists)
+  const limits = await Promise.all([
+    consume(`forgot-ip:${clientIp(req.headers)}`, 5, 3600),
+    consume(`forgot-email:${String(email).trim().toLowerCase()}`, 3, 3600),
+  ]);
+  if (limits.some((l) => !l.allowed)) {
+    return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+  }
 
   const user = await getUserByEmail(email);
   // Always return success to avoid email enumeration

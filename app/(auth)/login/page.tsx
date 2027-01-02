@@ -41,6 +41,8 @@ function LoginContent() {
       setError(
         result.error === "CredentialsSignin"
           ? "Invalid email or password. Your account may be disabled."
+          : result.error === "RATE_LIMITED"
+          ? "Too many sign-in attempts. Please wait 15 minutes and try again, or use Forgot password."
           : "Something went wrong. Please try again."
       );
     } else {
