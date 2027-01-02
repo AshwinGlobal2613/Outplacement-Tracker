@@ -78,13 +78,29 @@ interface AboutInfo {
   cvFileName: string;
 }
 
-interface Props {
-  candidateName: string;
-  candidateId: string;
-  onComplete: () => void;
+export interface OnboardingRecord {
+  completed: boolean;
+  completedAt?: string;
+  goal: string;
+  lastRole: string;
+  experienceLevel: string;
+  upskilling: string;
+  notificationPref: string;
+  jobTitle: string;
+  location: string;
+  industry: string;
+  timezone: string;
+  linkedin: string;
+  bio: string;
+  cvFileName: string;
 }
 
-export function OnboardingWizard({ candidateName, candidateId, onComplete }: Props) {
+interface Props {
+  candidateName: string;
+  onComplete: (record: OnboardingRecord) => void;
+}
+
+export function OnboardingWizard({ candidateName, onComplete }: Props) {
   const [step, setStep] = useState(1);
   const [goal, setGoal] = useState("");
   const [lastRole, setLastRole] = useState("");
@@ -102,14 +118,13 @@ export function OnboardingWizard({ candidateName, candidateId, onComplete }: Pro
   const fields = GOAL_FIELDS[goal] ?? GOAL_FIELDS["new-role"];
 
   function finish() {
-    localStorage.setItem(`elevate_onboarded_${candidateId}`, "1");
-    try {
-      localStorage.setItem(
-        `elevate_onboarding_${candidateId}`,
-        JSON.stringify({ goal, jobTitle: about.jobTitle, location: about.location, industry: about.industry, bio: about.bio }),
-      );
-    } catch { /* ignore storage errors */ }
-    onComplete();
+    onComplete({
+      completed: true,
+      completedAt: new Date().toISOString(),
+      goal, lastRole, experienceLevel, upskilling, notificationPref,
+      jobTitle: about.jobTitle, location: about.location, industry: about.industry,
+      timezone: about.timezone, linkedin: about.linkedin, bio: about.bio, cvFileName: about.cvFileName,
+    });
   }
 
   function next() {

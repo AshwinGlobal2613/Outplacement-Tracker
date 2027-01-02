@@ -80,13 +80,15 @@ if (typeof window !== "undefined") {
 }
 
 // State that is saved to the candidate's portal data, with a local copy for instant loads.
-export function usePortalData<T>(key: string, initial: T): [T, (update: T | ((prev: T) => T)) => void] {
+// The third value turns true once the server copy has been read (or the read has failed and the local copy is all there is).
+export function usePortalData<T>(key: string, initial: T): [T, (update: T | ((prev: T) => T)) => void, boolean] {
   const { data: session } = useSession();
   const userKey = session?.user?.id || session?.user?.email || "";
   const [value, setValueState] = useState<T>(initial);
   const valueRef = useRef<T>(initial);
   const hydrated = useRef(false);
   const dirty = useRef(false);
+  const [ready, setReady] = useState(false);
 
   const setValue = useCallback(
     (update: T | ((prev: T) => T)) => {
@@ -115,7 +117,7 @@ export function usePortalData<T>(key: string, initial: T): [T, (update: T | ((pr
     loadServer(userKey).then((server) => {
       if (cancelled) return;
       hydrated.current = true;
-      if (server === null) return;
+      if (server === null) { setReady(true); return; }
       const serverVal = server[key] as T | undefined;
 
       if (dirty.current) {
@@ -130,6 +132,7 @@ export function usePortalData<T>(key: string, initial: T): [T, (update: T | ((pr
       } else if (local !== undefined) {
         schedule(userKey, key, local);
       }
+      setReady(true);
     });
 
     return () => {
@@ -137,5 +140,5 @@ export function usePortalData<T>(key: string, initial: T): [T, (update: T | ((pr
     };
   }, [userKey, key]);
 
-  return [value, setValue];
+  return [value, setValue, ready];
 }

@@ -1,4 +1,4 @@
-export const PORTAL_KEYS = ["actionPlan", "myJobs"] as const;
+export const PORTAL_KEYS = ["actionPlan", "myJobs", "onboarding", "tpwAccepted"] as const;
 export type PortalKey = (typeof PORTAL_KEYS)[number];
 
 export function isPortalKey(key: unknown): key is PortalKey {
@@ -61,6 +61,31 @@ export function sanitizePortalValue(key: PortalKey, value: unknown): unknown {
       });
     }
     return jobs;
+  }
+
+  if (key === "tpwAccepted") {
+    return typeof value === "boolean" ? value : null;
+  }
+
+  if (key === "onboarding") {
+    if (!value || typeof value !== "object") return null;
+    const v = value as Record<string, unknown>;
+    return {
+      completed: v.completed === true,
+      completedAt: opt(v.completedAt, 40),
+      goal: str(v.goal, 40),
+      lastRole: str(v.lastRole, 40),
+      experienceLevel: str(v.experienceLevel, 40),
+      upskilling: str(v.upskilling, 40),
+      notificationPref: str(v.notificationPref, 40),
+      jobTitle: str(v.jobTitle, 200),
+      location: str(v.location, 200),
+      industry: str(v.industry, 200),
+      timezone: str(v.timezone, 100),
+      linkedin: str(v.linkedin, 300),
+      bio: str(v.bio, 1000),
+      cvFileName: str(v.cvFileName, 260),
+    };
   }
 
   return null;

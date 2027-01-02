@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { OnboardingWizard } from "@/components/portal/onboarding-wizard";
+import { OnboardingWizard, type OnboardingRecord } from "@/components/portal/onboarding-wizard";
 import { useSession, signOut } from "next-auth/react";
 import {
   LayoutDashboard, Compass, Briefcase, GraduationCap, UserCircle,
@@ -9,7 +9,7 @@ import {
   Target, Lightbulb, Sunset, Heart, ChevronRight, ChevronDown,
   Bell, LogOut, Plus, ExternalLink, Search, List, Sparkles,
   MapPin, Building2, Calendar, Volume2, Zap, Filter, Clock,
-  Loader2, AlertCircle, ChevronLeft, Globe, X,
+  Loader2, AlertCircle, ChevronLeft, Globe, X, Users, Mail, Phone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePortalData } from "@/lib/use-portal-data";
@@ -587,6 +587,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "dashboard",         label: "Dashboard",            Icon: LayoutDashboard },
+  { id: "my-team",           label: "My Team",              Icon: Users },
   { id: "orientation",       label: "Orientation",          Icon: Compass,
     children: [
       { id: "orientation-welcome",  label: "Welcome Message" },
@@ -704,6 +705,107 @@ const PLACEHOLDER_INSIGHTS = [
   { id: "2", title: '"Killer Skills" That Can Drain Your Career', author: "James Wright", date: "08 Oct 2026" },
   { id: "3", title: "Transferable Skills You May Be Overlooking", author: "Sara Ahmed",   date: "01 Oct 2026" },
 ];
+
+type TeamMember = {
+  id: string; name: string; role: "lead_coach" | "support"; email: string; phone: string | null;
+  profile: {
+    bio: string; timezone: string; linkedinUrl: string; yearsExperience: number | null;
+    specialisations: string[]; industries: string[]; qualifications: string[]; languages: string[];
+  };
+};
+
+function TeamChips({ label, items }: { label: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div>
+      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map((i) => <span key={i} className="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] text-foreground">{i}</span>)}
+      </div>
+    </div>
+  );
+}
+
+// The candidate's own coaching team, with how to reach them.
+function MyTeamSection() {
+  const [team, setTeam] = useState<TeamMember[] | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/portal/team", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => setTeam(d.team ?? []))
+      .catch(() => setError(true));
+  }, []);
+
+  return (
+    <div className="flex-1 overflow-y-auto p-6 max-w-4xl space-y-6">
+      <div className="space-y-2">
+        <h1 className="text-xl font-light text-foreground">Meet <span className="font-bold">Your Team</span></h1>
+        <p className="text-sm text-muted-foreground leading-relaxed max-w-3xl">
+          These are the people supporting you through your programme. Reach out to them directly at any time.
+        </p>
+      </div>
+
+      {error && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-400">We couldn&apos;t load your team right now. Please try again shortly.</p>}
+      {!error && team === null && <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}
+      {team && team.length === 0 && (
+        <p className="rounded-xl border border-border bg-card px-5 py-6 text-sm text-muted-foreground">
+          Your team hasn&apos;t been assigned yet. You&apos;ll see them here as soon as they are.
+        </p>
+      )}
+
+      {team?.map((m) => {
+        const initials = m.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+        return (
+          <div key={m.id} className="rounded-2xl border border-border bg-card p-6 space-y-4">
+            <div className="flex items-start gap-4">
+              <div className={cn("flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white", avatarColor(m.name))}>{initials}</div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-semibold text-foreground">{m.name}</h3>
+                <span className="mt-1 inline-block rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                  {m.role === "lead_coach" ? "Lead Coach" : "Support"}
+                </span>
+                {(m.profile.yearsExperience || m.profile.timezone) && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {[m.profile.yearsExperience ? `${m.profile.yearsExperience} years' experience` : "", m.profile.timezone ? `Timezone: ${m.profile.timezone}` : ""].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {m.profile.bio && <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{m.profile.bio}</p>}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TeamChips label="Specialisations" items={m.profile.specialisations} />
+              <TeamChips label="Industries" items={m.profile.industries} />
+              <TeamChips label="Qualifications" items={m.profile.qualifications} />
+              <TeamChips label="Languages" items={m.profile.languages} />
+            </div>
+
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+              {m.email && (
+                <a href={`mailto:${m.email}`} className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors">
+                  <Mail className="h-3.5 w-3.5" /> {m.email}
+                </a>
+              )}
+              {m.phone && (
+                <a href={`tel:${m.phone.replace(/\s+/g, "")}`} className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs font-medium text-foreground hover:bg-sidebar-accent transition-colors">
+                  <Phone className="h-3.5 w-3.5" /> {m.phone}
+                </a>
+              )}
+              {/^https?:\/\//i.test(m.profile.linkedinUrl) && (
+                <a href={m.profile.linkedinUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs font-medium text-foreground hover:bg-sidebar-accent transition-colors">
+                  <ExternalLink className="h-3.5 w-3.5" /> LinkedIn
+                </a>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function WelcomeMessage({ fullName, goal, bio, jobTitle, location }: { fullName: string; goal: string; bio?: string; jobTitle?: string; location?: string }) {
   return (
@@ -1016,12 +1118,7 @@ export default function CandidateDashboard() {
   const { data: session } = useSession();
   const [activeNav, setActiveNav] = useState("dashboard");
   const [pendingUrl, setPendingUrl] = useState<string | null>(null);
-  const [dontShowAgain, setDontShowAgain] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("altius-tpw-accepted") === "true";
-    }
-    return false;
-  });
+  const [dontShowAgain, setDontShowAgain, tpwReady] = usePortalData<boolean>("tpwAccepted", false);
 
   const fullName = session?.user?.name || "there";
   const firstName = fullName.split(" ")[0];
@@ -1036,30 +1133,39 @@ export default function CandidateDashboard() {
     "retirement":    "transitioning to retirement",
   };
 
-  const [onboardingData, setOnboardingData] = useState<{ goal: string; jobTitle: string; bio: string; location: string } | null>(null);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  // Saved to the candidate's account (not the browser), so it follows them to any device.
+  const [onboardingData, setOnboardingData, onboardingReady] = usePortalData<OnboardingRecord | null>("onboarding", null);
+  const [legacyChecked, setLegacyChecked] = useState(false);
 
-  // Stable key: prefer user id, fall back to email so the check works even if id is absent
+  // Stable key: prefer user id, fall back to email (used for the old browser-only copies below)
   const candidateKey = session?.user?.id || session?.user?.email || "";
 
+  // One-time move of answers an earlier version kept only in this browser.
   useEffect(() => {
-    if (!candidateKey) return;
+    if (!candidateKey || !onboardingReady || !tpwReady) return;
     try {
-      const raw = localStorage.getItem(`elevate_onboarding_${candidateKey}`);
-      if (raw) setOnboardingData(JSON.parse(raw));
-      // Show wizard if this candidate has never completed onboarding on this browser
-      const done = localStorage.getItem(`elevate_onboarded_${candidateKey}`);
-      if (!done) setShowOnboarding(true);
+      if (!onboardingData) {
+        const done = localStorage.getItem(`elevate_onboarded_${candidateKey}`);
+        const raw = localStorage.getItem(`elevate_onboarding_${candidateKey}`);
+        if (done || raw) {
+          const old = raw ? JSON.parse(raw) : {};
+          setOnboardingData({
+            completed: true, goal: old.goal ?? "", lastRole: "", experienceLevel: "", upskilling: "",
+            notificationPref: "standard", jobTitle: old.jobTitle ?? "", location: old.location ?? "",
+            industry: old.industry ?? "", timezone: "", linkedin: "", bio: old.bio ?? "", cvFileName: "",
+          });
+        }
+      }
+      if (!dontShowAgain && localStorage.getItem("altius-tpw-accepted") === "true") setDontShowAgain(true);
     } catch { /* ignore */ }
-  }, [candidateKey]);
+    setLegacyChecked(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidateKey, onboardingReady, tpwReady]);
 
-  function handleOnboardingComplete() {
-    setShowOnboarding(false);
-    // Reload onboarding data so Welcome Message and sidebar reflect new answers
-    try {
-      const raw = localStorage.getItem(`elevate_onboarding_${candidateKey}`);
-      if (raw) setOnboardingData(JSON.parse(raw));
-    } catch { /* ignore */ }
+  const showOnboarding = onboardingReady && legacyChecked && !onboardingData?.completed;
+
+  function handleOnboardingComplete(record: OnboardingRecord) {
+    setOnboardingData(record);
   }
 
   const goalLabel = onboardingData?.goal ? (GOAL_LABELS[onboardingData.goal] ?? onboardingData.goal) : "landing a similar job";
@@ -1111,9 +1217,17 @@ export default function CandidateDashboard() {
     return (
       <OnboardingWizard
         candidateName={fullName}
-        candidateId={candidateKey}
         onComplete={handleOnboardingComplete}
       />
+    );
+  }
+
+  if (activeNav === "my-team") {
+    return (
+      <div className="flex h-full overflow-hidden">
+        <Sidebar activeId={activeNav} onSelect={setActiveNav} goalLabel={candidateGoal} />
+        <MyTeamSection />
+      </div>
     );
   }
 
@@ -1363,11 +1477,6 @@ export default function CandidateDashboard() {
                 checked={dontShowAgain}
                 onChange={(e) => {
                   setDontShowAgain(e.target.checked);
-                  if (e.target.checked) {
-                    localStorage.setItem("altius-tpw-accepted", "true");
-                  } else {
-                    localStorage.removeItem("altius-tpw-accepted");
-                  }
                 }}
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-primary cursor-pointer"
               />
