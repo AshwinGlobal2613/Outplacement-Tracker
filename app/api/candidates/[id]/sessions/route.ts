@@ -8,6 +8,11 @@ import { sendSessionInviteEmail, sendSessionCancellationEmail } from "@/lib/emai
 import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, isGoogleCalendarConfigured } from "@/lib/google-calendar";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const viewer = await getServerSession(authOptions);
+  if (!viewer) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const isStaff = viewer.user.role === "admin" || viewer.user.role === "team_member";
+  const isOwner = viewer.user.role === "candidate" && viewer.user.candidateId === params.id;
+  if (!isStaff && !isOwner) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const candidate = await getCandidateById(params.id);
   if (!candidate) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(candidate.sessions ?? []);
