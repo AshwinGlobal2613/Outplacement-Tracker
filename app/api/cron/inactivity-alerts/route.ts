@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCandidates, getUsers } from "@/lib/db";
 import { Candidate } from "@/lib/types";
+import { assignedStaff } from "@/lib/assignment";
 
 export const dynamic = "force-dynamic";
 
@@ -55,16 +56,6 @@ export async function GET(req: NextRequest) {
 
   const [candidates, users] = await Promise.all([getCandidates(), getUsers()]);
 
-  // Fuzzy user lookup — handles first-name-only entries like "Sarah" → "Sarah Jhan"
-  function findUserByName(name: string) {
-    const s = name.toLowerCase().trim();
-    return (
-      users.find((u) => u.name.toLowerCase() === s) ||
-      users.find((u) => u.name.toLowerCase().startsWith(s + " ")) ||
-      users.find((u) => u.name.toLowerCase().includes(s))
-    );
-  }
-
   const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
   const now = Date.now();
 
@@ -86,25 +77,21 @@ export async function GET(req: NextRequest) {
       day: "numeric", month: "short", year: "numeric",
     });
 
-    // Collect all people to notify: lead coach + support
-    // Collect all coaches + supports with fuzzy name matching
-    const coachNames   = c.leadCoach ? c.leadCoach.split(",").map((n) => n.trim()).filter(Boolean) : [];
-    const supportNames = c.support   ? c.support.split(",").map((n) => n.trim()).filter(Boolean)   : [];
-    const allNames     = [...coachNames, ...supportNames];
+    // Everyone assigned to the candidate (lead coach + support), matched by staff id
+    const assigned = assignedStaff(c, users.filter((u) => (u.role === "admin" || u.role === "team_member") && !u.disabled));
 
     const notified = new Set<string>(); // avoid duplicate DMs
 
-    for (const name of allNames) {
-      const user  = findUserByName(name);
-      const email = user?.email;
+    for (const { user, role: assignedAs } of assigned) {
+      const email = user.email;
       if (!email || notified.has(email)) continue;
       notified.add(email);
 
       const slackUserId = await getSlackUserId(email, token);
       if (!slackUserId) continue;
 
-      const displayName = user?.name ?? name;
-      const role = coachNames.includes(name) ? "Lead Coach" : "Support";
+      const displayName = user.name;
+      const role = assignedAs === "lead_coach" ? "Lead Coach" : "Support";
 
       await sendSlackDM(slackUserId, token, {
         text: `⚠️ ${c.candidateName} has had no activity for ${daysInactive} days`,

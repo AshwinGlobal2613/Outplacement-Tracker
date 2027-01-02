@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarDays, Clock, MapPin, ExternalLink } from "lucide-react";
 import { Candidate, Session } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { assignedRole } from "@/lib/assignment";
 
 interface SessionWithMeta extends Session {
   candidateId: string;
@@ -31,11 +32,11 @@ function formatDuration(mins: number) {
 
 export function UpcomingSessionsWidget({
   candidates,
-  filterByCoach,
+  filterByStaff,
   maxDays = 7,
 }: {
   candidates: Candidate[];
-  filterByCoach?: string; // if set, only show sessions where leadCoach or support includes this name
+  filterByStaff?: { id: string; name: string }; // if set, only show sessions for candidates this person is assigned to
   maxDays?: number;
 }) {
   const now = new Date();
@@ -45,12 +46,7 @@ export function UpcomingSessionsWidget({
 
   const sessions: SessionWithMeta[] = [];
   for (const c of candidates) {
-    if (filterByCoach) {
-      const fn = filterByCoach.toLowerCase();
-      const coachMatch = c.leadCoach?.toLowerCase().includes(fn);
-      const supportMatch = c.support?.toLowerCase().includes(fn);
-      if (!coachMatch && !supportMatch) continue;
-    }
+    if (filterByStaff && !assignedRole(c, filterByStaff)) continue;
     for (const s of c.sessions ?? []) {
       if (s.date < todayKey || s.date > cutoffKey) continue;
       // Skip sessions that already ended today

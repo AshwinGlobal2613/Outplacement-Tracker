@@ -12,6 +12,7 @@ import {
 import { notifyUser } from "@/lib/notify";
 import { Candidate } from "@/lib/types";
 import { sendCandidateAssignedEmail } from "@/lib/email";
+import { assignedStaff, deriveAssignmentIds } from "@/lib/assignment";
 
 // Always read live data; never serve a copy cached at build/deploy time.
 export const dynamic = "force-dynamic";
@@ -75,6 +76,13 @@ export async function POST(req: NextRequest) {
     updatedBy: session.user.id,
   };
 
+  // Store who is assigned by staff id (the text columns stay for display)
+  const allUsers = await getUsers();
+  const staffAccounts = allUsers.filter((u) => u.role === "admin" || u.role === "team_member");
+  const ids = deriveAssignmentIds(candidate.leadCoach, candidate.support, staffAccounts);
+  candidate.leadCoachIds = ids.leadCoachIds;
+  candidate.supportIds = ids.supportIds;
+
   await createCandidate(candidate);
 
   await addActivityLog({
@@ -95,50 +103,27 @@ export async function POST(req: NextRequest) {
   );
 
   // Fire-and-forget: notify assigned Lead Coach and Support (respects their preferences)
-  if (candidate.leadCoach || candidate.support) {
-    getUsers()
-      .then((users) => {
-        const promises: Promise<void>[] = [];
-
-        const makeEmailFn = (role: "Lead Coach" | "Support") =>
-          (to: string, name: string) =>
+  try {
+    const promises: Promise<void>[] = [];
+    for (const { user, role } of assignedStaff(candidate, staffAccounts.filter((u) => !u.disabled))) {
+      const label = role === "lead_coach" ? "Lead Coach" : "Support";
+      promises.push(
+        notifyUser(
+          user.id,
+          "newAssignment",
+          { message: `New candidate assigned: ${candidate.candidateName}`, link: `/outplacement/candidates/${candidate.id}` },
+          (to, name) =>
             sendCandidateAssignedEmail(
-              to, name, role,
+              to, name, label,
               candidate.candidateName, candidate.id,
               candidate.partner, candidate.levelOfSupport, candidate.duration
-            );
-
-        for (const name of (candidate.leadCoach || "").split(",").map((n) => n.trim()).filter(Boolean)) {
-          const user = users.find((u) => u.name.trim().toLowerCase() === name.toLowerCase());
-          if (user) {
-            promises.push(
-              notifyUser(
-                user.id,
-                "newAssignment",
-                { message: `New candidate assigned: ${candidate.candidateName}`, link: `/outplacement/candidates/${candidate.id}` },
-                makeEmailFn("Lead Coach")
-              )
-            );
-          }
-        }
-
-        for (const name of (candidate.support || "").split(",").map((n) => n.trim()).filter(Boolean)) {
-          const user = users.find((u) => u.name.trim().toLowerCase() === name.toLowerCase());
-          if (user) {
-            promises.push(
-              notifyUser(
-                user.id,
-                "newAssignment",
-                { message: `New candidate assigned: ${candidate.candidateName}`, link: `/outplacement/candidates/${candidate.id}` },
-                makeEmailFn("Support")
-              )
-            );
-          }
-        }
-
-        return Promise.all(promises);
-      })
-      .catch((err) => console.error("[notify] Failed to notify assigned users:", err));
+            )
+        )
+      );
+    }
+    Promise.all(promises).catch((err) => console.error("[notify] Failed to notify assigned users:", err));
+  } catch (err) {
+    console.error("[notify] Failed to notify assigned users:", err);
   }
 
   return NextResponse.json(candidate, { status: 201 });

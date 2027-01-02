@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from "uuid";
 import { authOptions } from "@/lib/auth";
 import { getCandidateById, updateCandidate, getUsers } from "@/lib/db";
 import { Session } from "@/lib/types";
+import { assignedRole, assignedStaff } from "@/lib/assignment";
 import { sendSessionInviteEmail, sendSessionCancellationEmail } from "@/lib/email";
 import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, isGoogleCalendarConfigured } from "@/lib/google-calendar";
 
@@ -135,14 +136,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   getUsers()
     .then((users) => {
-      // Build a name→user map with fuzzy first-name matching
-      function findUser(name: string) {
-        const s = name.toLowerCase().trim();
-        return users.find((u) => u.name.toLowerCase() === s) ||
-               users.find((u) => u.name.toLowerCase().startsWith(s + " ")) ||
-               users.find((u) => u.name.toLowerCase().includes(s));
-      }
-
       const invites: Promise<void>[] = [];
 
       if (explicitEmails) {
@@ -153,8 +146,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           const matchedUser = users.find((u) => u.email === em || (u.additionalEmails ?? []).includes(em));
           const name = matchedUser?.name ?? em;
           const role = em === candidate.email ? "Candidate"
-            : matchedUser?.name && candidate.leadCoach?.includes(matchedUser.name) ? "Lead Coach"
-            : matchedUser?.name && candidate.support?.includes(matchedUser.name) ? "Support"
+            : matchedUser && assignedRole(candidate, matchedUser) === "lead_coach" ? "Lead Coach"
+            : matchedUser && assignedRole(candidate, matchedUser) === "support" ? "Support"
             : "Attendee";
           invites.push(
             sendSessionInviteEmail(em, name, role, newSession, candidate.candidateName, candidate.id, allEmails, gcalInviteSent)
@@ -163,11 +156,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         }
       } else {
         // Auto-detect from candidate record
-        const coachNames   = candidate.leadCoach ? candidate.leadCoach.split(",").map((n) => n.trim()).filter(Boolean) : [];
-        const supportNames = candidate.support    ? candidate.support.split(",").map((n) => n.trim()).filter(Boolean)    : [];
-
-        const coachUsers   = coachNames.map(findUser).filter(Boolean);
-        const supportUsers = supportNames.map(findUser).filter(Boolean);
+        const staffUsers   = users.filter((u) => u.role === "admin" || u.role === "team_member");
+        const assigned     = assignedStaff(candidate, staffUsers);
+        const coachUsers   = assigned.filter((a) => a.role === "lead_coach").map((a) => a.user);
+        const supportUsers = assigned.filter((a) => a.role === "support").map((a) => a.user);
 
         const coachEmails   = coachUsers.flatMap((u) => [u!.email, ...(u!.additionalEmails ?? [])]).filter(Boolean) as string[];
         const supportEmails = supportUsers.flatMap((u) => [u!.email, ...(u!.additionalEmails ?? [])]).filter(Boolean) as string[];
@@ -232,12 +224,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   if (sessionToDelete) {
     getUsers()
       .then((users) => {
-        const coachUser = candidate.leadCoach
-          ? users.find((u) => u.name.trim().toLowerCase() === candidate.leadCoach.trim().toLowerCase())
-          : null;
-        const supportUser = candidate.support
-          ? users.find((u) => u.name.trim().toLowerCase() === candidate.support.trim().toLowerCase())
-          : null;
+        const assigned = assignedStaff(candidate, users.filter((u) => u.role === "admin" || u.role === "team_member"));
 
         const cancellations: Promise<void>[] = [];
 
@@ -249,20 +236,13 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
             ).catch((e) => console.error("[email] Candidate cancellation failed:", e))
           );
         }
-        if (coachUser?.email) {
+        for (const { user, role } of assigned) {
+          if (!user.email) continue;
           cancellations.push(
             sendSessionCancellationEmail(
-              coachUser.email, coachUser.name,
+              user.email, user.name,
               sessionToDelete, candidate.candidateName, candidate.id
-            ).catch((e) => console.error("[email] Coach cancellation failed:", e))
-          );
-        }
-        if (supportUser?.email) {
-          cancellations.push(
-            sendSessionCancellationEmail(
-              supportUser.email, supportUser.name,
-              sessionToDelete, candidate.candidateName, candidate.id
-            ).catch((e) => console.error("[email] Support cancellation failed:", e))
+            ).catch((e) => console.error(`[email] ${role === "lead_coach" ? "Coach" : "Support"} cancellation failed:`, e))
           );
         }
 
@@ -450,8 +430,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           const matchedUser = users.find((u) => u.email === em || (u.additionalEmails ?? []).includes(em));
           const name = matchedUser?.name ?? em;
           const role = em === candidate.email ? "Candidate"
-            : matchedUser?.name && candidate.leadCoach?.includes(matchedUser.name) ? "Lead Coach"
-            : matchedUser?.name && candidate.support?.includes(matchedUser.name) ? "Support"
+            : matchedUser && assignedRole(candidate, matchedUser) === "lead_coach" ? "Lead Coach"
+            : matchedUser && assignedRole(candidate, matchedUser) === "support" ? "Support"
             : "Attendee";
           invites.push(
             sendSessionInviteEmail(em, name, role, updatedSession, candidate.candidateName, candidate.id, allEmails, gcalEditInviteSent)

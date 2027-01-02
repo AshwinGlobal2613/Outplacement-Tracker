@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Candidate, ActivityLog } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { assignedRole } from "@/lib/assignment";
 import { UpcomingSessionsWidget } from "@/components/outplacement/upcoming-sessions-widget";
 
 const statusColors: Record<string, string> = {
@@ -111,10 +112,7 @@ export default function MyDashboardPage() {
 
   const myCandidates = candidates.filter((c) => {
     if (c.status === "completed" || c.status === "declined") return false;
-    const coach = c.leadCoach?.toLowerCase() ?? "";
-    const support = c.support?.toLowerCase() ?? "";
-    const fn = firstName.toLowerCase();
-    return coach.includes(fn) || support.includes(fn);
+    return assignedRole(c, { id: session?.user?.id ?? "", name: userName }) !== null;
   });
 
   // ── Inactivity alerts (only active / candidate_reached) ───────────────────
@@ -255,7 +253,7 @@ export default function MyDashboardPage() {
           {/* Upcoming sessions — filtered to this user's candidates */}
           <UpcomingSessionsWidget
             candidates={myCandidates}
-            filterByCoach={firstName}
+            filterByStaff={{ id: session?.user?.id ?? "", name: userName }}
           />
 
           {endingSoon.length > 0 && (

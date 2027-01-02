@@ -44,6 +44,8 @@ function toCandidate(r: Record<string, unknown>): Candidate {
     candidateName: (r.candidate_name as string) ?? "",
     levelOfSupport: r.level_of_support as Candidate["levelOfSupport"],
     leadCoach: (r.lead_coach as string) ?? "",
+    leadCoachIds: Array.isArray(r.lead_coach_ids) ? (r.lead_coach_ids as string[]) : [],
+    supportIds: Array.isArray(r.support_ids) ? (r.support_ids as string[]) : [],
     support: (r.support as string) ?? "",
     email: (r.email as string) ?? "",
     whatsapp: (r.whatsapp as string) ?? "",
@@ -308,10 +310,13 @@ export async function getCandidateById(id: string): Promise<Candidate | undefine
   return data ? toCandidate(data as Record<string, unknown>) : undefined;
 }
 
+// PostgREST / Postgres errors for a column that does not exist (migration not run yet)
+function isMissingColumn(err: { code?: string; message?: string }): boolean {
+  return err.code === "42703" || err.code === "PGRST204" || /column .* does not exist|could not find the .* column/i.test(err.message ?? "");
+}
+
 export async function createCandidate(candidate: Candidate): Promise<Candidate> {
-  const { data, error } = await supabase
-    .from("candidates")
-    .insert({
+  const row = {
       id: candidate.id,
       status: candidate.status,
       partner: candidate.partner,
@@ -346,9 +351,16 @@ export async function createCandidate(candidate: Candidate): Promise<Candidate> 
       created_at: candidate.createdAt,
       updated_at: candidate.updatedAt,
       updated_by: candidate.updatedBy,
-    })
+  };
+  let { data, error } = await supabase
+    .from("candidates")
+    .insert({ ...row, lead_coach_ids: candidate.leadCoachIds ?? [], support_ids: candidate.supportIds ?? [] })
     .select()
     .single();
+  if (error && isMissingColumn(error)) {
+    console.warn("[db] candidates.lead_coach_ids/support_ids missing; run data/migrations/20270104_candidates_assigned_staff_ids.sql");
+    ({ data, error } = await supabase.from("candidates").insert(row).select().single());
+  }
   if (error) throw error;
   return toCandidate(data as Record<string, unknown>);
 }
@@ -366,6 +378,8 @@ export async function updateCandidate(
   if (updates.levelOfSupport !== undefined) dbUpdates.level_of_support = updates.levelOfSupport;
   if (updates.leadCoach !== undefined) dbUpdates.lead_coach = updates.leadCoach;
   if (updates.support !== undefined) dbUpdates.support = updates.support;
+  if (updates.leadCoachIds !== undefined) dbUpdates.lead_coach_ids = updates.leadCoachIds;
+  if (updates.supportIds !== undefined) dbUpdates.support_ids = updates.supportIds;
   if (updates.email !== undefined) dbUpdates.email = updates.email;
   if (updates.whatsapp !== undefined) dbUpdates.whatsapp = updates.whatsapp;
   if (updates.linkedin !== undefined) dbUpdates.linkedin = updates.linkedin;
@@ -401,12 +415,19 @@ export async function updateCandidate(
   if (updates.cvProfiles !== undefined) dbUpdates.cv_profiles = updates.cvProfiles;
   if (updates.updatedBy !== undefined) dbUpdates.updated_by = updates.updatedBy;
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("candidates")
     .update(dbUpdates)
     .eq("id", id)
     .select()
     .maybeSingle();
+  if (error && isMissingColumn(error) && ("lead_coach_ids" in dbUpdates || "support_ids" in dbUpdates)) {
+    // The staff-id migration has not been run yet: save everything else
+    console.warn("[db] candidates.lead_coach_ids/support_ids missing; run data/migrations/20270104_candidates_assigned_staff_ids.sql");
+    delete dbUpdates.lead_coach_ids;
+    delete dbUpdates.support_ids;
+    ({ data, error } = await supabase.from("candidates").update(dbUpdates).eq("id", id).select().maybeSingle());
+  }
   if (error) throw error;
   return data ? toCandidate(data as Record<string, unknown>) : null;
 }

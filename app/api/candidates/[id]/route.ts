@@ -12,6 +12,7 @@ import {
   getUsers,
 } from "@/lib/db";
 import { notifyUser } from "@/lib/notify";
+import { assignedStaff, deriveAssignmentIds } from "@/lib/assignment";
 import { sendMilestoneUpdateEmail } from "@/lib/email";
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
@@ -60,6 +61,20 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         by: session.user.name || session.user.email || "Admin",
       },
     ];
+  }
+
+  // Assignments are stored by staff id. Ids are never taken from the client: they are re-derived
+  // from the Lead Coach / Support text whenever an admin changes it.
+  delete body.leadCoachIds;
+  delete body.supportIds;
+  const coachTextChanged =
+    (body.leadCoach !== undefined && body.leadCoach !== before?.leadCoach) ||
+    (body.support !== undefined && body.support !== before?.support);
+  if (coachTextChanged) {
+    const staff = (await getUsers()).filter((u) => u.role === "admin" || u.role === "team_member");
+    const ids = deriveAssignmentIds(body.leadCoach ?? before?.leadCoach, body.support ?? before?.support, staff);
+    body.leadCoachIds = ids.leadCoachIds;
+    body.supportIds = ids.supportIds;
   }
 
   // Auto-set discDone based on whether discStyle is filled in
@@ -123,13 +138,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
     if (newlyCompleted.length > 0) {
       getUsers().then((users) => {
-        const coaches = [
-          ...(updated.leadCoach || "").split(",").map((n) => n.trim()).filter(Boolean),
-          ...(updated.support || "").split(",").map((n) => n.trim()).filter(Boolean),
-        ];
-        for (const name of coaches) {
-          const user = users.find((u) => u.name.trim().toLowerCase() === name.toLowerCase());
-          if (user) {
+        const assigned = assignedStaff(updated, users.filter((u) => (u.role === "admin" || u.role === "team_member") && !u.disabled));
+        for (const { user } of assigned) {
+          {
             notifyUser(
               user.id,
               "candidateUpdate",

@@ -24,6 +24,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { assignedRole } from "@/lib/assignment";
 import { MemberEarningsTab } from "@/components/member-earnings";
 
 /* ─── Types ──────────────────────────────────────────────────── */
@@ -450,14 +451,9 @@ export default function TeamMemberProfilePage() {
       }
       if (candidatesRes.ok) {
         const candidates = await candidatesRes.json();
-        const name = (data.name ?? "").trim().toLowerCase();
         let count = 0;
         for (const c of candidates) {
-          const coaches = [
-            ...(c.leadCoach ?? "").split(",").map((n: string) => n.trim().toLowerCase()).filter(Boolean),
-            ...(c.support ?? "").split(",").map((n: string) => n.trim().toLowerCase()).filter(Boolean),
-          ];
-          if (coaches.some((coach: string) => coach === name || name.includes(coach) || coach.includes(name))) {
+          if (assignedRole(c, { id: data.id ?? userId, name: data.name ?? "" })) {
             count += typeof c.sessionsCompleted === "number" ? c.sessionsCompleted : 0;
           }
         }

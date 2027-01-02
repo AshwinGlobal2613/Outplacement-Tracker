@@ -310,6 +310,8 @@ export interface Candidate {
   candidateName: string;
   levelOfSupport: SupportLevel;
   leadCoach: string;
+  leadCoachIds?: string[]; // staff user ids; authoritative for who is assigned once set
+  supportIds?: string[];
   support: string;
   email: string;
   whatsapp: string;

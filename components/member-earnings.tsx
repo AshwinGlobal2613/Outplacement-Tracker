@@ -20,6 +20,8 @@ interface CandidateOption {
   clientName: string;
   leadCoach: string;
   support: string;
+  leadCoachIds?: string[];
+  supportIds?: string[];
   status: string;
 }
 
@@ -86,9 +88,9 @@ function EntryModal({
   const assigned = useMemo(
     () =>
       candidates
-        .filter((c) => assignedRole(c, memberName) !== null)
+        .filter((c) => assignedRole(c, { id: memberId, name: memberName }) !== null)
         .sort((x, y) => x.candidateName.localeCompare(y.candidateName)),
-    [candidates, memberName]
+    [candidates, memberId, memberName]
   );
 
   // Candidates linked to the entry being edited that are no longer assigned still stay selectable
@@ -106,7 +108,7 @@ function EntryModal({
       // First pick pre-fills the member's role on that programme (still editable)
       if (prev.length === 0 && !entry) {
         const c = candidates.find((x) => x.id === id);
-        const r = c ? assignedRole(c, memberName) : null;
+        const r = c ? assignedRole(c, { id: memberId, name: memberName }) : null;
         if (r) setRole(r);
       }
       return [...prev, id];

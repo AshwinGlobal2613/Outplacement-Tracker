@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { X, CalendarDays, Clock, MapPin, Link2, FileDown, Check, ExternalLink, Loader2, Video, Mail } from "lucide-react";
 import { Candidate, Session } from "@/lib/types";
+import { assignedStaff } from "@/lib/assignment";
 import { cn } from "@/lib/utils";
 
 const RECURRENCES = [
@@ -206,25 +207,13 @@ export function ScheduleModal({
   const [inviteRowsLoaded, setInviteRowsLoaded] = useState(false);
   const [extraEmail, setExtraEmail] = useState("");
 
-  // Smart name lookup — handles first-name-only entries like "Ashwin" matching "Ashwin Sharma"
-  function findUser(
-    name: string,
-    users: { name: string; email: string; additionalEmails?: string[] }[]
-  ) {
-    const s = name.toLowerCase().trim();
-    return (
-      users.find((u) => u.name.toLowerCase() === s) ||
-      users.find((u) => u.name.toLowerCase().startsWith(s + " ")) ||
-      users.find((u) => u.name.toLowerCase().includes(s))
-    );
-  }
 
   useEffect(() => {
     async function loadInviteRows() {
       try {
         const res = await fetch("/api/users");
         if (!res.ok) return;
-        const users: { name: string; email: string; additionalEmails?: string[] }[] = await res.json();
+        const users: { id: string; name: string; role?: string; email: string; additionalEmails?: string[] }[] = await res.json();
 
         const rows: RecipientRow[] = [];
         let idx = 0;
@@ -237,29 +226,13 @@ export function ScheduleModal({
         // In edit mode pre-check exactly the stored inviteEmails; in create mode start unchecked
         const storedInvites = mode === "edit" ? (initialSession?.inviteEmails ?? null) : null;
 
-        // Lead coaches
-        const coachNames = candidate.leadCoach
-          ? candidate.leadCoach.split(",").map((n) => n.trim()).filter(Boolean)
-          : [];
-        for (const n of coachNames) {
-          const u = findUser(n, users);
-          const emails = u ? [u.email, ...(u.additionalEmails ?? [])].filter(Boolean) : [];
+        // Lead coaches, then supports (matched by staff id)
+        const assigned = assignedStaff(candidate, users.filter((u) => !u.role || u.role === "admin" || u.role === "team_member")); // team members get a staff-only list without roles
+        for (const { user: u, role } of assigned) {
+          const emails = [u.email, ...(u.additionalEmails ?? [])].filter(Boolean);
           for (const em of emails) {
             const checked = storedInvites ? storedInvites.includes(em) : false;
-            rows.push({ id: `r${idx++}`, label: u?.name ?? n, email: em, role: "Lead Coach", checked, removable: true });
-          }
-        }
-
-        // Supports
-        const supportNames = candidate.support
-          ? candidate.support.split(",").map((n) => n.trim()).filter(Boolean)
-          : [];
-        for (const n of supportNames) {
-          const u = findUser(n, users);
-          const emails = u ? [u.email, ...(u.additionalEmails ?? [])].filter(Boolean) : [];
-          for (const em of emails) {
-            const checked = storedInvites ? storedInvites.includes(em) : false;
-            rows.push({ id: `r${idx++}`, label: u?.name ?? n, email: em, role: "Support", checked, removable: true });
+            rows.push({ id: `r${idx++}`, label: u.name, email: em, role: role === "lead_coach" ? "Lead Coach" : "Support", checked, removable: true });
           }
         }
 

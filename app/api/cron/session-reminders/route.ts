@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCandidates, getUsers } from "@/lib/db";
 import { notifyUser } from "@/lib/notify";
 import { sendCoachSessionReminderEmail, sendSessionReminderEmail } from "@/lib/email";
+import { assignedStaff } from "@/lib/assignment";
 
 function getTargetDate(): string {
   // Cron runs at 8 AM UTC (12 PM GST). Find the date 24 hours from now.
@@ -54,24 +55,20 @@ export async function GET(req: NextRequest) {
   const tomorrow = getTargetDate();
   const [candidates, users] = await Promise.all([getCandidates(), getUsers()]);
 
-  // Build a name → email map from system users
-  const nameToEmail: Record<string, string> = {};
-  for (const u of users) {
-    if (u.name && u.email) nameToEmail[u.name.toLowerCase()] = u.email;
-  }
-
   // Collect sessions for tomorrow, grouped by person (lead coach + support)
+  const staffAccounts = users.filter((u) => (u.role === "admin" || u.role === "team_member") && !u.disabled);
   const sessionsByPerson: Record<string, {
+    name: string;
     email: string;
     role: string;
     sessions: { candidateName: string; sessionTitle: string; time: string; duration: number; location: string }[];
   }> = {};
 
-  function addSession(name: string, role: string, session: { candidateName: string; sessionTitle: string; time: string; duration: number; location: string }) {
-    const email = nameToEmail[name.toLowerCase()];
-    if (!email) return; // Can't DM if no matching user account
-    if (!sessionsByPerson[name]) sessionsByPerson[name] = { email, role, sessions: [] };
-    sessionsByPerson[name].sessions.push(session);
+  function addSession(person: { id: string; name: string; email: string }, role: string, session: { candidateName: string; sessionTitle: string; time: string; duration: number; location: string }) {
+    if (!person.email) return; // Can't DM without an email on the account
+    const key = person.id;
+    if (!sessionsByPerson[key]) sessionsByPerson[key] = { name: person.name, email: person.email, role, sessions: [] };
+    sessionsByPerson[key].sessions.push(session);
   }
 
   for (const candidate of candidates) {
@@ -84,15 +81,8 @@ export async function GET(req: NextRequest) {
         duration: s.duration,
         location: s.location ?? "",
       };
-      if (candidate.leadCoach) {
-        for (const name of candidate.leadCoach.split(",").map((n) => n.trim()).filter(Boolean)) {
-          addSession(name, "Lead Coach", sessionInfo);
-        }
-      }
-      if (candidate.support) {
-        for (const name of candidate.support.split(",").map((n) => n.trim()).filter(Boolean)) {
-          addSession(name, "Support", sessionInfo);
-        }
+      for (const { user, role } of assignedStaff(candidate, staffAccounts)) {
+        addSession(user, role === "lead_coach" ? "Lead Coach" : "Support", sessionInfo);
       }
     }
   }
@@ -103,7 +93,7 @@ export async function GET(req: NextRequest) {
 
   // Send a personal DM to each person
   let dmsSent = 0;
-  for (const [name, { email, sessions }] of Object.entries(sessionsByPerson)) {
+  for (const { name, email, sessions } of Object.values(sessionsByPerson)) {
     const slackUserId = await getSlackUserId(email);
     if (!slackUserId) continue;
 
@@ -137,7 +127,7 @@ export async function GET(req: NextRequest) {
   }
 
   // ── Email + in-app reminders to coaches (checks sessionReminder pref) ───
-  for (const [name, { email, sessions: coachSessions }] of Object.entries(sessionsByPerson)) {
+  for (const { name, email, sessions: coachSessions } of Object.values(sessionsByPerson)) {
     const user = users.find((u) => u.email === email);
     if (!user) continue;
     const sessionPayload = coachSessions.map((s) => ({

@@ -14,7 +14,7 @@ async function isAssignedTeamMember(candidateId: string | undefined, target: Use
   if (target.role !== "admin" && target.role !== "team_member") return false;
   const candidate = await getCandidateById(candidateId);
   if (!candidate) return false;
-  return assignedRole(candidate, target.name) !== null;
+  return assignedRole(candidate, target) !== null;
 }
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
